@@ -67,6 +67,24 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## M5, part 2: sharing by installation link, and personal data reporting (29 Nov 2026)
+
+### Built
+- **Sharing turned on** for the production app in the developer console, "Sharing with anyone", for Jira and Confluence, with the GitHub issues page as the support contact and the privacy policy and terms in this repository. Judges install from one link.
+- **Personal data reporting** (D-19). The sharing form asks whether the app stores personal data. Exhibita stores Atlassian account ids (who acted, who built a pack, who ran a cluster action), so the honest answer is yes, and Atlassian requires such apps to report those ids. A weekly scheduled trigger now reports every stored id and replaces closed accounts' ids with `closed-account`; Run checks runs the same report (`425f010`).
+
+### Broke, and how it was fixed
+- **"Personal data reporting: [object Response]".** The first live run failed with no useful message: the Forge library rejects with the raw HTTP response instead of an Error. The response is now read and turned into a plain message.
+- That message then named the real problem: HTTP 401, "2LO scope not specified: 'report:personal-data'". The scope was added. A scope change is a major version, so the deploy needed `--approve MAJOR_VERSION_RULE` and every install (development and production, Jira and Confluence) was upgraded.
+
+### Verified live
+Run checks on the development site: "1 account id reported to Atlassian; 0 closed and erased", with every other check passing. Production is version 3.0.0 and still eligible for Runs on Atlassian. The erase path is covered by unit tests using Atlassian's published closed test account id.
+
+### Learned
+- Answering a console form honestly can create engineering work. The question "does your app store personal data?" turned into a scheduled job, a scope and a major version.
+
+---
+
 ## M5, part 1: the judge's path on a fresh install (29 Nov 2026)
 
 The first production deploy, installed on a site where production had never run, walked exactly as a judge would. It found more than any review had.
