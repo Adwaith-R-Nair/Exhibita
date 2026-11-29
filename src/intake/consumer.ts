@@ -4,6 +4,7 @@
 import type { AsyncEvent } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import { publishGlobal } from '@forge/realtime';
+import { plainAmount } from '../core/money';
 import { RECORD_SCHEMA_VERSION, type DisputeRecord } from '../core/record';
 import { findReason } from '../core/rubric/reasons';
 import type { Dispute } from '../core/types';
@@ -11,7 +12,8 @@ import { getConfig } from '../lib/config';
 import { createIssue, findIssueByExternalId, findProject, getIssueId, pickIssueType } from '../lib/jira';
 import { collectAndSave } from '../lib/collect';
 import { readStoredRecord, saveRecord } from '../lib/records';
-import { claimDispute, getDisputeClaim, pendingAge, pendingMarker, releaseDisputeClaim, setDisputeIssue } from '../lib/store';
+import { addComment } from '../lib/jira-setup';
+import { claimDispute, getDisputeClaim, holdQueuedRefund, pendingAge, pendingMarker, releaseDisputeClaim, setDisputeIssue } from '../lib/store';
 import { DEMO_LABEL } from '../lib/demo-label';
 
 export const DISPUTE_CREATED_CHANNEL = 'exhibita-dispute-created';
@@ -23,7 +25,7 @@ interface IntakeMessage {
   demo?: boolean;
 }
 
-const money = (d: Dispute) => `${(d.amount / 100).toFixed(2)} ${d.currency}`;
+const money = (d: Dispute) => plainAmount(d.amount, d.currency);
 
 /** A claim left pending this long belongs to a delivery that crashed; another delivery may take it over. */
 const STALE_CLAIM_MS = 10 * 60 * 1000;
@@ -96,6 +98,14 @@ export async function processIntake(event: AsyncEvent): Promise<void> {
     await setDisputeIssue(dispute.externalId, issue.key);
     await kvs.set(seenKey, { issueKey: issue.key });
     await saveRecord(issue, fresh);
+
+    // A customer refunded proactively who disputes anyway would be paid twice: hold the queued refund.
+    if (dispute.orderId && (await holdQueuedRefund(dispute.orderId).catch(() => false))) {
+      await addComment(
+        issue.key,
+        `A proactive refund for ${dispute.orderId} was queued for this customer before they disputed. It is now on hold in the Exhibita refund queue, so the customer is not paid twice. Accepting this dispute returns the money; fighting it means the queued refund should be paid instead.`,
+      ).catch((error) => console.warn(`Could not note the held refund on ${issue.key}`, error));
+    }
 
     // 4. Collect evidence straight away. If a source fails, the record stays incomplete, submission
     //    stays blocked (review A1), and the panel's "Collect evidence again" retries.

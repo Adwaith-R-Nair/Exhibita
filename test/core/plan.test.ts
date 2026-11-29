@@ -62,3 +62,52 @@ describe('formatMoney', () => {
     expect(formatMoney([{ amount: minor(100), currency: 'EUR' }, { amount: minor(250), currency: 'USD' }])).toBe('€1.00 + $2.50');
   });
 });
+
+describe('planClusterActions: every refund still owed on an accepted payment', () => {
+  const owed = (state: string, refundId: string, incident?: string): EvidenceItem => ({
+    id: `o-${refundId}`, type: 'refund', state, kind: 'fact', source: { kind: 'sql', key: `refunds/${refundId}` }, at: '2026-11-01T00:00:00Z',
+    meta: { refundId, ...(incident ? { linkedIncident: incident } : {}) },
+  });
+  const both = [
+    kase('DSP-1', 24900, [ev('refund', 'approved-not-completed', 'REF-1'), owed('approved-not-completed', 'REF-7', 'INC-2'), owed('requested', 'REF-8')]),
+    kase('DSP-2', 4900, [ev('refund', 'approved-not-completed', 'REF-2')]),
+  ];
+  const [c] = clusterDisputes(both).filter((x) => x.incidentKey === 'INC-1');
+  const p = planClusterActions(c!, both, blastRadius(c!, [], { disputeFee: minor(1500), analystMinutesPerDispute: 25 }), {});
+
+  it('cancels refunds owed because of another incident, or none, as well: accepting returns the whole amount', () => {
+    expect(p.accept[0]!.refundIds).toEqual(['REF-1', 'REF-7', 'REF-8']);
+  });
+
+  it('says which refunds the incident stuck and which were otherwise still owed', () => {
+    expect(p.accept[0]!.comment).toMatch(/Refund REF-1 was recorded but the money never reached the card/);
+    expect(p.accept[0]!.comment).toMatch(/Refunds REF-7, REF-8 were still owed on this payment/);
+  });
+});
+
+describe('planClusterActions: a cluster with no linked deploy', () => {
+  it('does not name the incident as its own cause', () => {
+    const noDeploy = [
+      kase('DSP-1', 24900, [ev('refund', 'approved-not-completed', 'REF-1', 'INC-1', '')]),
+      kase('DSP-2', 4900, [ev('refund', 'approved-not-completed', 'REF-2', 'INC-1', '')]),
+    ].map((k) => ({ ...k, evidence: k.evidence.map((e) => ({ ...e, meta: { refundId: e.meta!.refundId!, linkedIncident: 'INC-1' } })) }));
+    const [c] = clusterDisputes(noDeploy);
+    expect(c!.deployKey).toBeNull();
+    const p = planClusterActions(c!, noDeploy, blastRadius(c!, [], { disputeFee: minor(1500), analystMinutesPerDispute: 25 }), {});
+    expect(p.costBug.description).not.toMatch(/INC-1 is linked as the cause of INC-1/);
+    expect(p.costBug.description).toMatch(/No deploy is linked as the cause of INC-1/);
+  });
+});
+
+describe('blastRadius: orders disputed outside the cluster', () => {
+  it('never refunds proactively an order that has a dispute anywhere', () => {
+    const b = blastRadius(cluster!, affected, { disputeFee: minor(1500), analystMinutesPerDispute: 25, disputedOrders: new Set(['O-9']) });
+    expect(b.notYetDisputed).toEqual([]);
+  });
+});
+
+describe('formatMoney in currencies without cents', () => {
+  it('shows 5000 JPY as five thousand yen, not fifty', () => {
+    expect(formatMoney({ amount: minor(5000), currency: 'JPY' })).toBe('¥5,000');
+  });
+});

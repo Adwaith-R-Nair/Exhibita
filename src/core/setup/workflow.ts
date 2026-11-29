@@ -82,7 +82,7 @@ export function planStatuses(existing: readonly ExistingStatus[]): Record<Status
 export const STATUS_NAMES_TO_LOOK_UP: readonly string[] = DISPUTE_STATUSES.flatMap((s) => [s.name, variant(s.name)]);
 
 /** True for the dispute workflow's accepted status, under either of its names. */
-export const isAcceptedStatus = (name: string) => name === 'Accepted' || name === variant('Accepted');
+export const isAcceptedStatus = (name: string) => [ 'Accepted', variant('Accepted') ].some((n) => n.toLowerCase() === name.trim().toLowerCase());
 
 export interface WorkflowCreateInput {
   /** What to reuse or create for each status, from planStatuses. */

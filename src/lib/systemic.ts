@@ -15,7 +15,7 @@ import { getConfig } from './config';
 import { JiraError } from './jira';
 import { addComment, adfParagraphs, createIssuesBulk } from './jira-setup';
 import { readStoredRecord } from './records';
-import { affectedOrdersFor, allLedgerIssues, getOutcomes, queueProactiveRefunds, queuedRefundCount, voidRefunds } from './store';
+import { affectedOrdersFor, allLedgerIssues, cancelQueuedRefunds, claimAction, releaseAction, getOutcomes, owedRefundIds, queueProactiveRefunds, queuedRefundCount, settledRefundIds, voidRefunds } from './store';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json', Accept: 'application/json' };
 /** Per your processor agreement; shown as an assumption on the page. */
@@ -28,7 +28,22 @@ interface ClusterActions {
   accepted?: { at: string; by: string; count: number };
   refundsQueued?: { at: string; by: string; count: number; trackingKey: string | null };
   costBug?: { at: string; by: string; key: string };
+  /** The tracking work item, saved as soon as it exists, so a retry after a later failure reuses it. */
+  refundsTracking?: string;
 }
+
+/** One call at a time per cluster action, claimed atomically in SQL; a crashed call's claim expires. */
+const CLAIM_STALE_MS = 90_000;
+async function withActionLock<T>(incidentId: string, action: string, fn: () => Promise<T>): Promise<T> {
+  const key = `cluster:${incidentId}:${action}`;
+  if (!(await claimAction(key, CLAIM_STALE_MS))) throw new Error('This is already being done, perhaps by someone else. Reload the page in a minute to see the result.');
+  try {
+    return await fn();
+  } finally {
+    await releaseAction(key).catch(() => undefined);
+  }
+}
+
 /**
  * Keyed by the incident's issue id, not its key: a rebuilt demo can reuse the key INC-1 for a new issue,
  * and its cluster must not inherit the old one's actions (found live, 27 Nov).
@@ -43,48 +58,58 @@ interface IssueInfo {
   status: string;
 }
 
-async function searchIssues(jql: string, max = 100): Promise<IssueInfo[]> {
-  const out: IssueInfo[] = [];
-  let nextPageToken: string | undefined;
-  do {
-    const res = await api.asApp().requestJira(route`/rest/api/3/search/jql`, {
+type FetchedIssue = { id: string; key: string; fields: { summary?: string; status?: { name: string; statusCategory?: { key: string } } } };
+
+/**
+ * Read work items by key, live. Unlike a JQL "key in (...)" search, a deleted key is reported on its own
+ * instead of failing the whole request, and nothing depends on the search index catching up.
+ */
+async function bulkFetch(keys: readonly string[], as: 'app' | 'user'): Promise<Map<string, IssueInfo>> {
+  const out = new Map<string, IssueInfo>();
+  for (let i = 0; i < keys.length; i += 100) {
+    const batch = keys.slice(i, i + 100);
+    const requester = as === 'user' ? api.asUser() : api.asApp();
+    const res = await requester.requestJira(route`/rest/api/3/issue/bulkfetch`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ jql, fields: ['summary', 'status'], maxResults: max, ...(nextPageToken ? { nextPageToken } : {}) }),
+      body: JSON.stringify({ issueIdsOrKeys: batch, fields: ['summary', 'status'] }),
     });
     const text = await res.text();
-    if (!res.ok) throw new JiraError('Searching work items', res.status, text);
-    const body = JSON.parse(text) as { issues: { id: string; key: string; fields: { summary?: string; status?: { name: string; statusCategory?: { key: string } } } }[]; nextPageToken?: string };
-    for (const i of body.issues) {
-      out.push({ id: i.id, key: i.key, summary: i.fields.summary ?? i.key, done: i.fields.status?.statusCategory?.key === 'done', status: i.fields.status?.name ?? '' });
+    if (!res.ok) throw new JiraError('Reading work items', res.status, text);
+    for (const issue of (JSON.parse(text) as { issues?: FetchedIssue[] }).issues ?? []) {
+      out.set(issue.key, {
+        id: issue.id,
+        key: issue.key,
+        summary: issue.fields.summary ?? issue.key,
+        done: issue.fields.status?.statusCategory?.key === 'done',
+        status: issue.fields.status?.name ?? '',
+      });
     }
-    nextPageToken = body.nextPageToken;
-  } while (nextPageToken);
+  }
   return out;
 }
 
-const quote = (v: string) => `"${v.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
-
 /** Every dispute in the ledger with its stored (authoritative) evidence. Issue properties are never read. */
-async function loadCases(): Promise<{ cases: DisputeCase[]; issues: Map<string, IssueInfo> }> {
+async function loadCases(): Promise<{ cases: DisputeCase[]; issues: Map<string, IssueInfo>; disputedOrders: Set<string> }> {
   const ledger = await allLedgerIssues();
-  const issues = new Map<string, IssueInfo>();
-  for (let i = 0; i < ledger.length; i += 50) {
-    const keys = ledger.slice(i, i + 50).map((l) => l.issueKey);
-    for (const info of await searchIssues(`key in (${keys.map(quote).join(', ')})`)) issues.set(info.key, info);
-  }
-  const cases = (
-    await Promise.all(
-      ledger.map(async (l): Promise<DisputeCase | null> => {
+  const issues = await bulkFetch(ledger.map((l) => l.issueKey), 'app');
+  const cases: DisputeCase[] = [];
+  // In batches, so a large ledger does not fire hundreds of storage reads at once.
+  for (let i = 0; i < ledger.length; i += 20) {
+    const batch = await Promise.all(
+      ledger.slice(i, i + 20).map(async (l): Promise<DisputeCase | null> => {
         const info = issues.get(l.issueKey);
         if (!info) return null;
         const record = await readStoredRecord(info.id);
         if (!record) return null;
         return { issueKey: l.issueKey, orderId: record.dispute.orderId, customer: record.dispute.customer, amount: record.dispute.amount, currency: record.dispute.currency, evidence: record.evidence };
       }),
-    )
-  ).filter((c): c is DisputeCase => c !== null);
-  return { cases, issues };
+    );
+    cases.push(...batch.filter((c): c is DisputeCase => c !== null));
+  }
+  // Every disputed order, including disputes whose evidence could not be loaded and so are in no cluster.
+  const disputedOrders = new Set(ledger.map((l) => l.orderId).filter((o): o is string => o !== null));
+  return { cases, issues, disputedOrders };
 }
 
 /**
@@ -112,6 +137,8 @@ export interface ClusterView {
   deployTitle: string | null;
   disputes: { issueKey: string; amount: number; currency: string; status: string; done: boolean }[];
   openToAccept: number;
+  /** Refunds still owed on disputes already accepted (here or by hand in Jira), which accepting must cancel. */
+  pendingRepairs: number;
   actions: ClusterActions;
   queuedRefunds: number;
   labels: { disputed: string; cost: string; owed: string };
@@ -124,13 +151,13 @@ export interface SystemicView {
 }
 
 async function buildClusters(): Promise<{ views: ClusterView[]; cases: DisputeCase[] }> {
-  const { cases, issues } = await loadCases();
+  const { cases, issues, disputedOrders } = await loadCases();
   const clusters = clusterDisputes(cases);
   const linked = await issuesByKey([...new Set(clusters.flatMap((c) => [c.incidentKey, ...(c.deployKey ? [c.deployKey] : [])]))]);
   const views = await Promise.all(
     clusters.map(async (cluster): Promise<ClusterView> => {
       const affected = (await affectedOrdersFor(cluster.incidentKey)).map((o) => ({ ...o, amount: minor(o.amount) }));
-      const blast = blastRadius(cluster, affected, { disputeFee: minor(DISPUTE_FEE_MINOR), analystMinutesPerDispute: ANALYST_MINUTES_PER_DISPUTE });
+      const blast = blastRadius(cluster, affected, { disputeFee: minor(DISPUTE_FEE_MINOR), analystMinutesPerDispute: ANALYST_MINUTES_PER_DISPUTE, disputedOrders });
       const incident = linked.get(cluster.incidentKey);
       const incidentId = incident?.id ?? cluster.incidentKey;
       const incidentTitle = incident?.summary ?? null;
@@ -149,6 +176,7 @@ async function buildClusters(): Promise<{ views: ClusterView[]; cases: DisputeCa
         deployTitle,
         disputes,
         openToAccept: disputes.filter((d) => !d.done).length,
+        pendingRepairs: (await owedRefundIds(plan.accept.filter((a) => isAcceptedStatus(issues.get(a.issueKey)?.status ?? '')).flatMap((a) => a.refundIds))).size,
         actions: (await kvs.get<ClusterActions>(actionsKey(incidentId))) ?? {},
         queuedRefunds: await queuedRefundCount(cluster.incidentKey),
         labels: { disputed: formatMoney(cluster.totals), cost: formatMoney(blast.disputeCostSoFar), owed: formatMoney(blast.proactiveRefundTotals) },
@@ -174,27 +202,54 @@ async function clusterView(incidentKey: string): Promise<ClusterView> {
   return view;
 }
 
+export interface AcceptStepResult {
+  accepted: string[];
+  /** Disputes left alone this time, with the reason; the rest of the cluster carries on. */
+  skipped: { issueKey: string; why: string }[];
+  /** Stuck refunds cancelled on disputes accepted earlier, here or by hand in Jira. */
+  repaired: number;
+  remaining: number;
+}
+
 /**
  * Accept the next few open disputes in the cluster as the user, comment on each, and cancel their stuck
- * refunds. Called repeatedly until nothing is left, so each call stays inside the time limit.
+ * refunds. Called repeatedly until nothing is left, so each call stays inside the time limit. Statuses are
+ * read live, so a dispute accepted a moment ago is never tried again.
  */
-export async function acceptClusterStep(incidentKey: string, accountId: string): Promise<{ accepted: string[]; remaining: number }> {
+export async function acceptClusterStep(incidentKey: string, accountId: string): Promise<AcceptStepResult> {
   const view = await clusterView(incidentKey);
-  // Settle first what an earlier call accepted but may not have finished cancelling: cancelling is
-  // idempotent, so repeating it is harmless, and skipping it could pay a customer twice.
   const statusOf = (key: string) => view.disputes.find((d) => d.issueKey === key);
-  await voidRefunds(
-    view.plan.accept.filter((a) => isAcceptedStatus(statusOf(a.issueKey)?.status ?? '')).flatMap((a) => a.refundIds),
-    `Settled by accepting the chargeback (${incidentKey} cluster)`,
-  );
-  const open = view.plan.accept.filter((a) => !statusOf(a.issueKey)?.done);
-  const batch = open.slice(0, ACCEPT_BATCH);
+
+  // Settle first what was accepted but not cancelled: by an earlier call that failed half way, or by
+  // someone accepting in Jira directly. Cancelling is idempotent, and skipping it could pay twice.
+  const alreadyAccepted = view.plan.accept.filter((a) => isAcceptedStatus(statusOf(a.issueKey)?.status ?? ''));
+  const repaired = await voidRefunds(alreadyAccepted.flatMap((a) => a.refundIds), `Settled by accepting the chargeback (${incidentKey} cluster)`);
+  await cancelQueuedRefunds(alreadyAccepted.flatMap((a) => (a.orderId ? [a.orderId] : [])));
+
+  const open = view.plan.accept.filter((a) => statusOf(a.issueKey) && !statusOf(a.issueKey)!.done);
   const accepted: string[] = [];
-  for (const item of batch) {
+  const skipped: AcceptStepResult['skipped'] = [];
+  let examined = 0;
+  for (const item of open) {
+    if (accepted.length >= ACCEPT_BATCH) break;
+    examined += 1;
+    // The stored evidence can be older than the refund ledger. If a refund reached the card since, the
+    // customer already has the money and accepting would pay them twice.
+    const settled = [...(await settledRefundIds(item.refundIds))];
+    if (settled.length > 0) {
+      skipped.push({ issueKey: item.issueKey, why: `refund ${settled.join(', ')} has reached the card since the evidence was collected. Collect the evidence again and decide this one by hand.` });
+      continue;
+    }
     const tr = await api.asUser().requestJira(route`/rest/api/3/issue/${item.issueKey}/transitions`, { headers: JSON_HEADERS });
-    if (!tr.ok) throw new JiraError(`Reading transitions of ${item.issueKey}`, tr.status, await tr.text());
+    if (!tr.ok) {
+      skipped.push({ issueKey: item.issueKey, why: `Jira would not show its transitions to you (HTTP ${tr.status}), so it was left alone.` });
+      continue;
+    }
     const transition = ((await tr.json()) as { transitions: { id: string; name: string }[] }).transitions.find((t) => t.name === 'Accept dispute');
-    if (!transition) throw new Error(`${item.issueKey} cannot be accepted from its current status.`);
+    if (!transition) {
+      skipped.push({ issueKey: item.issueKey, why: `it cannot be accepted from its status "${statusOf(item.issueKey)?.status ?? 'unknown'}" (for example, it was already submitted to the network).` });
+      continue;
+    }
     const res = await api.asUser().requestJira(route`/rest/api/3/issue/${item.issueKey}/transitions`, {
       method: 'POST',
       headers: JSON_HEADERS,
@@ -202,18 +257,19 @@ export async function acceptClusterStep(incidentKey: string, accountId: string):
     });
     if (!res.ok) throw new JiraError(`Accepting ${item.issueKey}`, res.status, await res.text());
     // Only once the chargeback is accepted does it settle the amount, so only then is the stuck refund
-    // cancelled. A failure here is repaired by the next call (above).
+    // cancelled, and the order taken out of the proactive queue. A failure here is repaired next time.
     await voidRefunds(item.refundIds, `Settled by accepting the chargeback on ${item.issueKey}`);
+    if (item.orderId) await cancelQueuedRefunds([item.orderId]);
     await addComment(item.issueKey, item.comment, api.asUser());
     accepted.push(item.issueKey);
   }
-  const remaining = open.length - batch.length;
+  const remaining = open.length - examined;
   if (remaining === 0) {
     const actions = (await kvs.get<ClusterActions>(actionsKey(view.incidentId))) ?? {};
-    actions.accepted = { at: new Date().toISOString(), by: accountId, count: view.plan.accept.length };
+    actions.accepted = { at: new Date().toISOString(), by: accountId, count: alreadyAccepted.length + accepted.length };
     await kvs.set(actionsKey(view.incidentId), actions);
   }
-  return { accepted, remaining };
+  return { accepted, skipped, repaired: repaired.length, remaining };
 }
 
 async function workTypeFor(projectKey: string, preferred: string): Promise<WorkTypeOption> {
@@ -239,9 +295,33 @@ async function relate(fromKey: string, toKey: string): Promise<void> {
 /** Queue refunds for the affected customers who have not disputed, with one tracking work item. */
 export async function queueClusterRefunds(incidentKey: string, accountId: string): Promise<{ count: number; trackingKey: string | null }> {
   const view = await clusterView(incidentKey);
-  const actions = view.actions;
+  if (view.actions.refundsQueued) return { count: view.actions.refundsQueued.count, trackingKey: view.actions.refundsQueued.trackingKey };
+  return withActionLock(view.incidentId, 'refunds', () => queueRefundsLocked(view, incidentKey, accountId));
+}
+
+async function queueRefundsLocked(view: ClusterView, incidentKey: string, accountId: string): Promise<{ count: number; trackingKey: string | null }> {
+  const actions = (await kvs.get<ClusterActions>(actionsKey(view.incidentId))) ?? {};
   if (actions.refundsQueued) return { count: actions.refundsQueued.count, trackingKey: actions.refundsQueued.trackingKey };
   const orders = view.plan.proactive;
+  // A retry after a later step failed reuses the tracking work item instead of opening a second one.
+  const trackingKey = actions.refundsTracking ?? (await createRefundTracking(view, incidentKey, orders));
+  if (!actions.refundsTracking) {
+    actions.refundsTracking = trackingKey;
+    await kvs.set(actionsKey(view.incidentId), actions);
+    await relate(incidentKey, trackingKey);
+  }
+  await queueProactiveRefunds(incidentKey, orders, accountId, trackingKey);
+  // The queued refund replaces the stuck one: left owed, a replay of the refund worker would pay again.
+  await voidRefunds(
+    orders.flatMap((o) => (o.refundId ? [o.refundId] : [])),
+    `Replaced by a proactive refund (${incidentKey}, tracked in ${trackingKey})`,
+  );
+  actions.refundsQueued = { at: new Date().toISOString(), by: accountId, count: orders.length, trackingKey };
+  await kvs.set(actionsKey(view.incidentId), actions);
+  return { count: orders.length, trackingKey };
+}
+
+async function createRefundTracking(view: ClusterView, incidentKey: string, orders: ClusterPlan['proactive']): Promise<string> {
   const sources = await getSources();
   const projectKey = sources.ticketProjectKey ?? (await getConfig()).projectKey;
   const type = await workTypeFor(projectKey, 'Task');
@@ -256,6 +336,7 @@ export async function queueClusterRefunds(incidentKey: string, accountId: string
           description: adfParagraphs(
             [
               `${orders.length} customers were affected by ${incidentKey}${view.incidentTitle ? ` (${view.incidentTitle})` : ''} and have not disputed. Refunding them now avoids ${orders.length} possible disputes and their fees.`,
+              'Each queued refund replaces the customer\'s stuck refund, which Exhibita has cancelled so a replay of the refund worker cannot pay twice.',
               'The full list is in the Exhibita refund queue. First orders:',
               ...lines,
               orders.length > lines.length ? `and ${orders.length - lines.length} more.` : '',
@@ -267,19 +348,20 @@ export async function queueClusterRefunds(incidentKey: string, accountId: string
     ],
     api.asUser(),
   );
-  const trackingKey = result.created[0]?.key ?? null;
-  if (!trackingKey) throw new Error(`Jira refused the tracking work item: ${result.errors[0] ?? 'unknown error'}`);
-  await queueProactiveRefunds(incidentKey, orders, accountId, trackingKey);
-  await relate(incidentKey, trackingKey);
-  actions.refundsQueued = { at: new Date().toISOString(), by: accountId, count: orders.length, trackingKey };
-  await kvs.set(actionsKey(view.incidentId), actions);
-  return { count: orders.length, trackingKey };
+  const created = result.created[0]?.key;
+  if (!created) throw new Error(`Jira refused the tracking work item: ${result.errors[0] ?? 'unknown error'}`);
+  return created;
 }
 
 /** File the cost bug on the deploy (or the incident when no deploy is linked). */
 export async function fileCostBug(incidentKey: string, accountId: string): Promise<{ key: string }> {
   const view = await clusterView(incidentKey);
-  const actions = view.actions;
+  if (view.actions.costBug) return { key: view.actions.costBug.key };
+  return withActionLock(view.incidentId, 'bug', () => fileCostBugLocked(view, incidentKey, accountId));
+}
+
+async function fileCostBugLocked(view: ClusterView, incidentKey: string, accountId: string): Promise<{ key: string }> {
+  const actions = (await kvs.get<ClusterActions>(actionsKey(view.incidentId))) ?? {};
   if (actions.costBug) return { key: actions.costBug.key };
   const sources = await getSources();
   const culprit = view.cluster.deployKey ?? incidentKey;
@@ -291,10 +373,11 @@ export async function fileCostBug(incidentKey: string, accountId: string): Promi
   );
   const key = result.created[0]?.key;
   if (!key) throw new Error(`Jira refused the cost bug: ${result.errors[0] ?? 'unknown error'}`);
-  await relate(culprit, key);
-  if (culprit !== incidentKey) await relate(incidentKey, key);
+  // Saved before linking, so a failure after this point never files a second bug.
   actions.costBug = { at: new Date().toISOString(), by: accountId, key };
   await kvs.set(actionsKey(view.incidentId), actions);
+  await relate(culprit, key);
+  if (culprit !== incidentKey) await relate(incidentKey, key);
   return { key };
 }
 
@@ -304,19 +387,12 @@ export async function clusterForIssue(issueKey: string): Promise<ClusterView | n
   return views.find((v) => v.cluster.disputes.some((d) => d.issueKey === issueKey)) ?? null;
 }
 
-/** Of these work items, the ones the asking user can see, as Jira itself decides. */
+/** Of these work items, the ones the asking user can see, as Jira itself decides. Fails closed. */
 export async function visibleToUser(keys: readonly string[]): Promise<Set<string>> {
-  const visible = new Set<string>();
-  for (let i = 0; i < keys.length; i += 50) {
-    const batch = keys.slice(i, i + 50);
-    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ jql: `key in (${batch.map(quote).join(', ')})`, fields: ['summary'], maxResults: 100 }),
-    });
-    if (!res.ok) continue;
-    for (const issue of ((await res.json()) as { issues: { key: string }[] }).issues) visible.add(issue.key);
+  try {
+    return new Set((await bulkFetch(keys, 'user')).keys());
+  } catch (error) {
+    console.warn('Could not check which disputes the user can see', error);
+    return new Set();
   }
-  return visible;
 }
-

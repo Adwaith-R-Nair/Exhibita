@@ -102,6 +102,8 @@ export interface AffectedOrder {
   customer: string;
   amount: MinorUnits;
   currency: Currency;
+  /** The stuck refund a proactive refund replaces. */
+  refundId?: string;
 }
 
 export interface BlastRadiusOptions {
@@ -111,6 +113,11 @@ export interface BlastRadiusOptions {
   feeCurrency?: Currency;
   /** Analyst time to work one dispute by hand; an assumption the admin can change. */
   analystMinutesPerDispute: number;
+  /**
+   * Orders disputed anywhere, not only in this cluster. A dispute whose evidence could not be loaded is
+   * missing from the cluster, and its customer must not be refunded proactively as well.
+   */
+  disputedOrders?: ReadonlySet<string>;
 }
 
 export interface BlastRadius {
@@ -129,7 +136,7 @@ export interface BlastRadius {
 
 export function blastRadius(cluster: Cluster, affected: readonly AffectedOrder[], options: BlastRadiusOptions): BlastRadius {
   const disputedOrders = new Set(cluster.disputes.map((d) => d.orderId).filter((o): o is string => o !== null));
-  const notYetDisputed = affected.filter((o) => !disputedOrders.has(o.orderId));
+  const notYetDisputed = affected.filter((o) => !disputedOrders.has(o.orderId) && !options.disputedOrders?.has(o.orderId));
   const fees = { currency: options.feeCurrency ?? 'USD', amount: (cluster.disputes.length * options.disputeFee) as MinorUnits };
   return {
     incidentKey: cluster.incidentKey,

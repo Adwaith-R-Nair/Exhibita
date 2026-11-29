@@ -3,6 +3,7 @@
 // must be cancelled at the same time: otherwise fixing and replaying the refund worker pays the customer
 // a second time. Customers who have not disputed are refunded proactively instead.
 
+import { formatAmount } from '../money';
 import type { EvidenceItem } from '../types';
 import type { AffectedOrder, BlastRadius, Cluster, DisputeCase, Money } from './cluster';
 
@@ -31,17 +32,21 @@ export interface ClusterPlan {
 
 export function formatMoney(money: Money | readonly Money[]): string {
   const list = Array.isArray(money) ? money : [money as Money];
-  if (list.length === 0) return '$0.00';
-  return list.map((m) => (m.amount / 100).toLocaleString('en-US', { style: 'currency', currency: m.currency })).join(' + ');
+  if (list.length === 0) return 'nothing';
+  return list.map((m) => formatAmount(m.amount, m.currency)).join(' + ');
 }
 
-/** Refunds this dispute's evidence shows as stuck because of this incident. */
-function stuckRefunds(evidence: readonly EvidenceItem[], incidentKey: string): string[] {
-  const ids = evidence
-    .filter((e) => e.meta?.refundId && e.meta.linkedIncident === incidentKey)
-    .filter((e) => (e.type === 'refund' && OWED_REFUND.has(e.state)) || (e.type === 'processor-refund' && e.state === 'not-settled'))
-    .map((e) => e.meta!.refundId!);
-  return [...new Set(ids)];
+/**
+ * Every refund still owed on this payment, whatever caused it. Accepting the dispute returns the whole
+ * amount, so a refund left owed because of another incident, or none, would also pay the customer twice.
+ */
+function stuckRefunds(evidence: readonly EvidenceItem[], incidentKey: string): { ids: string[]; fromIncident: string[] } {
+  const owed = evidence
+    .filter((e) => e.meta?.refundId)
+    .filter((e) => (e.type === 'refund' && OWED_REFUND.has(e.state)) || (e.type === 'processor-refund' && e.state === 'not-settled'));
+  const ids = [...new Set(owed.map((e) => e.meta!.refundId!))];
+  const fromIncident = [...new Set(owed.filter((e) => e.meta?.linkedIncident === incidentKey).map((e) => e.meta!.refundId!))];
+  return { ids, fromIncident };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -54,8 +59,9 @@ export function planClusterActions(
 ): ClusterPlan {
   const byKey = new Map(cases.map((c) => [c.issueKey, c]));
   const accept: PlannedAccept[] = cluster.disputes.map((d) => {
-    const refundIds = stuckRefunds(byKey.get(d.issueKey)?.evidence ?? [], cluster.incidentKey);
-    const refunds = refundIds.length > 0 ? refundIds.join(', ') : null;
+    const { ids: refundIds, fromIncident } = stuckRefunds(byKey.get(d.issueKey)?.evidence ?? [], cluster.incidentKey);
+    const other = refundIds.filter((id) => !fromIncident.includes(id));
+    const list = (ids: string[]) => `${ids.length === 1 ? 'Refund' : 'Refunds'} ${ids.join(', ')}`;
     return {
       issueKey: d.issueKey,
       orderId: d.orderId,
@@ -64,17 +70,22 @@ export function planClusterActions(
       refundIds,
       comment: [
         `Accepted with the ${cluster.incidentKey} cluster${labels.incidentTitle ? ` (${labels.incidentTitle})` : ''}.`,
-        refunds
-          ? `Refund ${refunds} was recorded but the money never reached the card. It has been cancelled, so the customer is not paid twice when stuck refunds are replayed.`
-          : 'No stuck refund was found for this payment.',
+        ...(fromIncident.length > 0
+          ? [`${list(fromIncident)} ${fromIncident.length === 1 ? 'was' : 'were'} recorded but the money never reached the card. Cancelled, so the customer is not paid twice when stuck refunds are replayed.`]
+          : []),
+        ...(other.length > 0 ? [`${list(other)} ${other.length === 1 ? 'was' : 'were'} still owed on this payment. Cancelled, because accepting the dispute already returns the money.`] : []),
+        ...(refundIds.length === 0 ? ['No refund was owed on this payment.'] : []),
       ].join(' '),
     };
   });
   const voidRefunds = accept.flatMap((a) => a.refundIds.map((refundId) => ({ refundId, issueKey: a.issueKey })));
 
   const culprit = cluster.deployKey ?? cluster.incidentKey;
+  const incident = `${cluster.incidentKey}${labels.incidentTitle ? ` (${labels.incidentTitle})` : ''}`;
   const description = [
-    `${culprit}${labels.deployTitle && cluster.deployKey ? ` (${labels.deployTitle})` : ''} is linked as the cause of ${cluster.incidentKey}${labels.incidentTitle ? ` (${labels.incidentTitle})` : ''}.`,
+    cluster.deployKey
+      ? `${cluster.deployKey}${labels.deployTitle ? ` (${labels.deployTitle})` : ''} is linked as the cause of ${incident}.`
+      : `No deploy is linked as the cause of ${incident}; link one to file this against the change that caused it.`,
     '',
     `Cost so far: ${plural(blast.disputesSoFar, 'dispute', 'disputes')}, ${formatMoney(cluster.totals)} disputed, ${formatMoney(blast.disputeCostSoFar)} including dispute fees.`,
     `Still exposed: ${plural(blast.customersNotYetDisputed, 'customer has', 'customers have')} not disputed yet, owed ${formatMoney(blast.proactiveRefundTotals)} in refunds.`,

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Button, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text } from '@forge/react';
+import { formatAmount } from '../core/money';
 import { call } from './call';
 
 interface ClusterView {
@@ -10,6 +11,8 @@ interface ClusterView {
   deployTitle: string | null;
   disputes: { issueKey: string; amount: number; currency: string; status: string; done: boolean }[];
   openToAccept: number;
+  pendingRepairs: number;
+  hiddenFromYou?: number;
   actions: {
     accepted?: { at: string; count: number };
     refundsQueued?: { at: string; count: number; trackingKey: string | null };
@@ -28,7 +31,7 @@ interface View {
 type Pending = { incidentKey: string; action: 'accept' | 'refunds' | 'bug' } | null;
 
 const browse = (key: string) => `/browse/${key}`;
-const money = (amount: number, currency: string) => (amount / 100).toLocaleString('en-US', { style: 'currency', currency });
+const money = formatAmount;
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -44,6 +47,7 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
   const [confirm, setConfirm] = useState<Pending>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<{ issueKey: string; why: string }[]>([]);
   const incidentKey = cluster.incidentKey;
   const stuck = plan.voidRefunds.length;
 
@@ -52,11 +56,15 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
     setError(null);
     try {
       if (action === 'accept') {
-        let remaining = view.openToAccept;
+        const left = new Map<string, string>();
+        let remaining = Math.max(view.openToAccept, 1);
         while (remaining > 0) {
           setBusy(`Accepting disputes, ${remaining} to go…`);
-          remaining = (await call<{ remaining: number }>('acceptStep', { incidentKey })).remaining;
+          const step = await call<{ remaining: number; skipped: { issueKey: string; why: string }[] }>('acceptStep', { incidentKey });
+          for (const s of step.skipped) left.set(s.issueKey, s.why);
+          remaining = step.remaining;
         }
+        setSkipped([...left].map(([issueKey, why]) => ({ issueKey, why })));
       } else if (action === 'refunds') {
         setBusy('Queueing proactive refunds…');
         await call('queueRefunds', { incidentKey });
@@ -73,8 +81,11 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
   };
 
   const CONFIRM = {
-    accept: `Accepts ${view.openToAccept} open disputes as you, posts the reason on each, and cancels ${stuck} stuck refunds for those payments, so no customer is paid twice when refunds are replayed. Accepting a dispute cannot be undone at the processor.`,
-    refunds: `Adds ${blast.customersNotYetDisputed} customers (${view.labels.owed}) to the proactive refund queue for the payments team and opens one tracking work item. Exhibita does not move money.`,
+    accept:
+      view.openToAccept > 0
+        ? `Accepts ${view.openToAccept} open disputes as you, posts the reason on each, cancels the refunds still owed on those payments and takes them out of the proactive refund queue, so no customer is paid twice. A dispute whose refund has reached the card since, or that was already submitted, is left for you to decide. Accepting a dispute cannot be undone at the processor.`
+        : `Cancels ${view.pendingRepairs} refunds still owed on disputes that were already accepted, so no customer is paid twice when refunds are replayed.`,
+    refunds: `Adds ${blast.customersNotYetDisputed} customers (${view.labels.owed}) to the proactive refund queue for the payments team, opens one tracking work item, and cancels their stuck refunds, which the queued refunds replace. Exhibita does not move money.`,
     bug: `Creates a bug on ${cluster.deployKey ?? incidentKey}: "${plan.costBug.summary}", with the cost breakdown, linked to the incident.`,
   } as const;
 
@@ -102,7 +113,7 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
           <Stat value={`${blast.disputesSoFar} disputes`} label={`${view.labels.disputed} disputed`} />
           <Stat value={view.labels.cost} label="cost so far, with dispute fees" />
           <Stat value={`${blast.customersNotYetDisputed} customers`} label={`not disputed yet, owed ${view.labels.owed}`} />
-          <Stat value={`about ${blast.analystHoursSavedByBulkAccept} hours`} label="of analyst time" />
+          <Stat value={`about ${blast.analystHoursSavedByBulkAccept} hours`} label="of analyst time saved by accepting together" />
         </Inline>
 
         <Text>
@@ -114,6 +125,7 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
             </React.Fragment>
           ))}
           {view.disputes.length > shown.length ? ` and ${view.disputes.length - shown.length} more` : ''}
+          {view.hiddenFromYou ? `, plus ${view.hiddenFromYou} you do not have access to` : ''}
         </Text>
 
         {confirm && (
@@ -131,6 +143,16 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
         )}
         {busy && <Spinner label={busy} />}
         {busy && <Text>{busy}</Text>}
+        {skipped.length > 0 && (
+          <SectionMessage appearance="warning" title={`${skipped.length} ${skipped.length === 1 ? 'dispute was' : 'disputes were'} left for you to decide`}>
+            {skipped.map((s) => (
+              <Text key={s.issueKey}>
+                <Link href={browse(s.issueKey)}>{s.issueKey}</Link>
+                {`: ${s.why}`}
+              </Text>
+            ))}
+          </SectionMessage>
+        )}
         {error && (
           <SectionMessage appearance="error" title="That did not finish">
             <Text>{error}</Text>
@@ -142,6 +164,10 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
           {view.openToAccept > 0 ? (
             <Button appearance="primary" isDisabled={!!busy} onClick={() => setConfirm({ incidentKey, action: 'accept' })}>
               {`Accept ${view.openToAccept} disputes and cancel ${stuck} stuck refunds`}
+            </Button>
+          ) : view.pendingRepairs > 0 ? (
+            <Button appearance="primary" isDisabled={!!busy} onClick={() => setConfirm({ incidentKey, action: 'accept' })}>
+              {`Cancel ${view.pendingRepairs} refunds still owed on accepted disputes`}
             </Button>
           ) : (
             <Lozenge appearance="success">All disputes accepted</Lozenge>

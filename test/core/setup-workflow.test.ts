@@ -94,6 +94,9 @@ describe('planStatuses (found live on a site with its own "Accepted" status)', (
   it('recognises either name as the accepted status', () => {
     expect(isAcceptedStatus('Accepted')).toBe(true);
     expect(isAcceptedStatus('Accepted (dispute)')).toBe(true);
+    // A site's existing status can differ in case; planStatuses reuses it under the site's spelling.
+    expect(isAcceptedStatus('accepted')).toBe(true);
+    expect(isAcceptedStatus('ACCEPTED (DISPUTE)')).toBe(true);
     expect(isAcceptedStatus('Accepted by finance')).toBe(false);
   });
 });

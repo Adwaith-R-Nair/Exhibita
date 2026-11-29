@@ -247,8 +247,10 @@ export async function allLedgerIssues(): Promise<{ externalId: string; issueKey:
 }
 
 /**
- * Orders an incident affected whose refund is still owed: the impact record names the refund, the refund
- * was not cancelled, and the processor has not refunded the charge (its view, not the refund service's).
+ * Orders an incident affected whose refund is still owed: the impact record names the refund, the processor
+ * has not refunded the charge (its view, not the refund service's), and the refund is either still pending
+ * or was cancelled because a proactive refund for this incident replaced it (those customers are still
+ * owed, through the queue).
  */
 export async function affectedOrdersFor(incidentKey: string): Promise<{ orderId: string; customer: string; amount: number; currency: string; refundId: string }[]> {
   const rows = await query(
@@ -257,27 +259,88 @@ export async function affectedOrdersFor(incidentKey: string): Promise<{ orderId:
      JOIN refunds r ON r.id = i.refund_id
      JOIN orders o ON o.id = r.order_id
      JOIN charges c ON c.id = r.charge_id
-     WHERE i.incident_key = ? AND r.status <> 'voided' AND r.status <> 'declined' AND c.amount_refunded < r.amount
+     WHERE i.incident_key = ? AND r.status <> 'declined' AND c.amount_refunded < r.amount
+       AND (r.status <> 'voided' OR EXISTS (SELECT 1 FROM refund_queue q WHERE q.order_id = r.order_id AND q.incident_key = i.incident_key))
      ORDER BY r.order_id`,
     incidentKey,
   );
   return rows.map((r) => ({ orderId: String(r.order_id), customer: String(r.customer_id), amount: Number(r.amount), currency: String(r.currency), refundId: String(r.refund_id) }));
 }
 
-/**
- * Cancel stuck refunds settled by an accepted chargeback, so a replay of the refund worker cannot pay the
- * customer twice (D-17). Only refunds still owed change; a refund that already settled is left alone.
- */
-export async function voidRefunds(refundIds: readonly string[], reason: string): Promise<void> {
+const OWED_STATUSES = "('requested', 'approved', 'initiated', 'completed')";
+
+async function refundIdsWhere(refundIds: readonly string[], condition: string): Promise<Set<string>> {
+  const out = new Set<string>();
   for (let i = 0; i < refundIds.length; i += ID_BATCH) {
     const batch = refundIds.slice(i, i + ID_BATCH);
     if (batch.length === 0) continue;
-    await execSql(
-      `UPDATE refunds SET status = 'voided', decline_reason = ? WHERE id IN (${placeholders(batch.length)}) AND status IN ('requested', 'approved', 'initiated', 'completed')`,
-      reason,
-      ...batch,
-    );
+    const rows = await query(`SELECT r.id FROM refunds r JOIN charges c ON c.id = r.charge_id WHERE r.id IN (${placeholders(batch.length)}) AND ${condition}`, ...batch);
+    for (const r of rows) out.add(String(r.id));
   }
+  return out;
+}
+
+/** Of these refunds, the ones still owed: not cancelled, and the processor has not refunded the charge. */
+export const owedRefundIds = (refundIds: readonly string[]) => refundIdsWhere(refundIds, `r.status IN ${OWED_STATUSES} AND c.amount_refunded < r.amount`);
+
+/** Of these refunds, the ones the processor shows as refunded: the money reached the card. */
+export const settledRefundIds = (refundIds: readonly string[]) => refundIdsWhere(refundIds, 'c.amount_refunded >= r.amount');
+
+/**
+ * Cancel stuck refunds settled by an accepted chargeback, or superseded by a proactive refund, so a replay
+ * of the refund worker cannot pay the customer twice (D-17). Only refunds still owed change: a refund the
+ * processor shows as refunded is left alone, so the ledger never hides money that was really paid.
+ */
+export async function voidRefunds(refundIds: readonly string[], reason: string): Promise<string[]> {
+  const owed = [...(await owedRefundIds(refundIds))];
+  for (let i = 0; i < owed.length; i += ID_BATCH) {
+    const batch = owed.slice(i, i + ID_BATCH);
+    await execSql(`UPDATE refunds SET status = 'voided', decline_reason = ? WHERE id IN (${placeholders(batch.length)}) AND status IN ${OWED_STATUSES}`, reason, ...batch);
+  }
+  return owed;
+}
+
+/** Take these orders out of the proactive refund queue: their dispute was accepted, which returns the money. */
+export async function cancelQueuedRefunds(orderIds: readonly string[]): Promise<void> {
+  for (let i = 0; i < orderIds.length; i += ID_BATCH) {
+    const batch = orderIds.slice(i, i + ID_BATCH);
+    if (batch.length === 0) continue;
+    await execSql(`UPDATE refund_queue SET status = 'cancelled' WHERE order_id IN (${placeholders(batch.length)}) AND status = 'queued'`, ...batch);
+  }
+}
+
+/**
+ * Hold a queued proactive refund when its customer disputes after all: paying it and losing or accepting
+ * the dispute would pay twice. Returns true when a queued refund was held.
+ */
+export async function holdQueuedRefund(orderId: string): Promise<boolean> {
+  const held = await query("SELECT incident_key FROM refund_queue WHERE order_id = ? AND status = 'queued'", orderId);
+  if (held.length === 0) return false;
+  await execSql("UPDATE refund_queue SET status = 'held' WHERE order_id = ? AND status = 'queued'", orderId);
+  return true;
+}
+
+/**
+ * Claim an action atomically. A claim older than staleMs belongs to a call that crashed or timed out and
+ * may be taken over; otherwise only one caller wins.
+ */
+export async function claimAction(claimKey: string, staleMs: number): Promise<boolean> {
+  const now = new Date();
+  const inserted = (await execSql('INSERT IGNORE INTO action_claims (claim_key, claimed_at) VALUES (?, ?)', claimKey, toSqlTime(now.toISOString()))) as unknown as { rows?: { affectedRows?: number } };
+  if ((inserted.rows?.affectedRows ?? 0) > 0) return true;
+  const cutoff = toSqlTime(new Date(now.getTime() - staleMs).toISOString());
+  const taken = (await execSql('UPDATE action_claims SET claimed_at = ? WHERE claim_key = ? AND claimed_at < ?', toSqlTime(now.toISOString()), claimKey, cutoff)) as unknown as { rows?: { affectedRows?: number } };
+  return (taken.rows?.affectedRows ?? 0) > 0;
+}
+
+export async function releaseAction(claimKey: string): Promise<void> {
+  await execSql('DELETE FROM action_claims WHERE claim_key = ?', claimKey);
+}
+
+/** Orders with a dispute in the ledger, whatever cluster, if any, it is in. */
+export async function disputedOrderIds(): Promise<Set<string>> {
+  const rows = await query('SELECT DISTINCT order_id FROM disputes WHERE order_id IS NOT NULL');
+  return new Set(rows.map((r) => String(r.order_id)));
 }
 
 export async function queueProactiveRefunds(

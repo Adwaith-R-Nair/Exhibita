@@ -158,6 +158,15 @@ const MIGRATIONS: ReadonlyArray<readonly [name: string, ddl: string]> = [
        PRIMARY KEY (incident_key, order_id)
      )`,
   ],
+  // One in-flight cluster action at a time (review round 2): an atomic claim, so a double click or a
+  // second admin cannot create the same tracking work item or cost bug twice.
+  [
+    'v013_create_action_claims',
+    `CREATE TABLE IF NOT EXISTS action_claims (
+       claim_key VARCHAR(96) NOT NULL PRIMARY KEY,
+       claimed_at DATETIME(3) NOT NULL
+     )`,
+  ],
 ];
 
 export async function runMigrations(): Promise<string[]> {
