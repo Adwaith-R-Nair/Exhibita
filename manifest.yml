@@ -64,8 +64,50 @@ modules:
     - key: exhibita-dispute-intake
       function: intake-fn
       urlFormat: v2
+      # Static replies: the function only picks one by key, so no data can egress (Runs on Atlassian).
       response:
-        type: dynamic
+        type: static
+        outputs:
+          - key: queued
+            statusCode: 202
+            contentType: application/json
+            body: '{"queued": true}'
+          - key: ignored
+            statusCode: 200
+            contentType: application/json
+            body: '{"ignored": true, "detail": "Not a dispute event, so nothing to do."}'
+          - key: method-not-allowed
+            statusCode: 405
+            contentType: application/json
+            body: '{"error": "method-not-allowed", "detail": "Send dispute events with POST."}'
+          - key: not-configured
+            statusCode: 503
+            contentType: application/json
+            body: '{"error": "not-configured", "detail": "Create a webhook secret on the Exhibita setup page first."}'
+          - key: missing-signature
+            statusCode: 401
+            contentType: application/json
+            body: '{"error": "missing-signature", "detail": "Sign the request with an x-exhibita-signature or stripe-signature header of t=<unix time>,v1=<HMAC-SHA256 of t.body>."}'
+          - key: bad-signature
+            statusCode: 401
+            contentType: application/json
+            body: '{"error": "bad-signature", "detail": "The signature does not match the body and the webhook secret."}'
+          - key: stale
+            statusCode: 401
+            contentType: application/json
+            body: '{"error": "stale", "detail": "The signature timestamp is more than five minutes from now."}'
+          - key: invalid-json
+            statusCode: 400
+            contentType: application/json
+            body: '{"error": "invalid-json", "detail": "The body is not valid JSON."}'
+          - key: not-an-object
+            statusCode: 422
+            contentType: application/json
+            body: '{"error": "not-an-object", "detail": "The body must be a JSON object describing a dispute event."}'
+          - key: malformed-dispute
+            statusCode: 422
+            contentType: application/json
+            body: '{"error": "malformed-dispute", "detail": "The dispute event is missing a required field. The Exhibita app log names it."}'
 
   consumer:
     - key: exhibita-intake-consumer
