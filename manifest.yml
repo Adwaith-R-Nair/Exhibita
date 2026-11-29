@@ -121,6 +121,11 @@ modules:
         - avi:forge:installed:app
         - avi:forge:upgraded:app
 
+  scheduledTrigger:
+    - key: exhibita-privacy
+      function: privacy-fn
+      interval: week
+
   rovo:agent:
     - key: exhibita-analyst
       name: Exhibita Analyst
@@ -280,6 +285,9 @@ modules:
       handler: index.queueSummary
     - key: losses-fn
       handler: index.whyWeLoseDisputes
+    - key: privacy-fn
+      handler: index.reportAccounts
+      timeoutSeconds: 120
 
 resources:
   - key: panel
@@ -301,6 +309,8 @@ permissions:
     - manage:jira-configuration
     - manage:jira-project
     - storage:app
+    # Personal data reporting (D-19): reports the account ids Exhibita stores, so closed accounts are erased.
+    - report:personal-data
     # Confluence: the setup wizard writes the policy pages and the defense pack; collectors read policy versions.
     - read:space:confluence
     - write:space:confluence

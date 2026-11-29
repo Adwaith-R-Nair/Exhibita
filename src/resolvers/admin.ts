@@ -13,6 +13,7 @@ import { checkDemo } from '../lib/demo-check';
 import { removeDemoStep } from '../lib/remove-demo';
 import { requireSiteAdmin } from '../lib/permissions';
 import { runSeedStep, seedProgress, startSeed } from '../lib/seed';
+import { reportPersonalData } from '../lib/privacy';
 import { audit, recentAudit, runMigrations } from '../lib/sql';
 
 export const SPIKE_CHANNEL = 'exhibita-platform-check';
@@ -110,6 +111,10 @@ resolver.define('runChecks', async ({ context }) => {
         throw new Error(explainConfluenceFailure(failed.status, await failed.text()));
       }
       return 'spaces readable as the app and as you';
+    }),
+    check('Personal data reporting', async () => {
+      const r = await reportPersonalData();
+      return `${r.reported} account ${r.reported === 1 ? 'id' : 'ids'} reported to Atlassian; ${r.closed} closed and erased`;
     }),
     check('Teamwork Graph', async () => {
       const res = await api.asUser().requestTeamworkGraph('query exhibita_platformCheck { __typename }');
