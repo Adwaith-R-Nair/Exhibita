@@ -44,18 +44,30 @@ If you skip Confluence, setup tells you to install it.
 **Try it.**
 1. Open Jira settings, then Apps, then **Exhibita setup**.
 2. Click **Set up demo data** and keep the page open. It runs 11 steps: projects, the dispute workflow, Confluence policies, incidents and deploys, support tickets, payment records, and 63 disputes sent through the real webhook queue. It takes a few minutes and can be resumed if it stops.
-3. Click **Check the demo disputes** (63 of 63 should reach their intended recommendation), then **Run validation suite** (10 of 10), then **Run checks**.
-4. In the Disputes project, open the $249.00 "Credit not processed" dispute on order ORD-10001. Open the **Exhibita evidence** panel and click **Collect evidence again**. The verdict changes from Fight to Accept as the sources are read.
-5. Follow **See every dispute and customer it affected** to the Exhibita page: the command center, then the INC-1 cluster and its actions.
-6. Open a dispute Exhibita says to fight, for example "Item not received" on ORD-10252, and click **Build the defense pack**.
+3. Click **Check the demo disputes** (63 of 63 should reach their intended recommendation), then **Run validation suite** (10 of 10).
+4. **The flip.** Search Jira for `ORD-10001` and open the $249.00 "Credit not processed" dispute. In the **Exhibita evidence** panel, click **Collect evidence again**: the verdict changes from Fight to Accept as the sources are read, because the refund the merchant's system marked as sent never reached the card. Try **Submit to network** on it: the workflow refuses, and says why.
+5. **The incident behind it.** Follow **See every dispute and customer it affected**. The Incidents tab traces 38 disputes and 212 customers who have not disputed yet to one incident and the deploy that caused it. Each action asks for confirmation: accept the cluster (cancelling the stuck refunds, so nobody is paid twice), queue proactive refunds for the 212, and file the cost bug on the deploy.
+6. **The defense pack.** Search for `ORD-10252` ("Item not received", which Exhibita says to fight) and click **Build the defense pack**. It writes a Confluence page with numbered exhibits and a SHA-256 fingerprint of the evidence. **Submit to network** is allowed here.
+7. **A live dispute.** Back on the setup page, click **Send a test dispute**. It signs a new dispute with this site's webhook secret and sends it through the webhook's own code. Open the work item it creates to see the evidence collected and the recommendation. With the Automation rule below, Exhibita Analyst adds a cited triage note within a minute.
+
+**The command center**, on the Exhibita page under Apps, shows open disputes by deadline, money at stake, and why disputes are lost.
+
+**Rovo.** Rovo is not included on free Cloud developer sites; on a site with Rovo:
+- In the evidence panel, **Ask Rovo to argue the cardholder's side** and **Ask Rovo to explain this recommendation** open Exhibita Analyst on that dispute.
+- In Rovo chat, choose **Exhibita Analyst** and ask, for example: "Which disputes are due this week with weak evidence?", "Why are we losing Item not received disputes?", or "Which other disputes share the root cause of DSP-12?" (use the key of the ORD-10001 dispute on your site). Good answers cite exhibits by letter, label inferences, name disputes by key, and never give a chance of winning.
+- **Triage every new dispute (Automation, about two minutes, once):** in the Disputes project, open **Project settings**, then **Automation**, and create a rule:
+  1. Trigger: **Work item created**. If Jira asks who can trigger the rule, include apps, because Exhibita creates the disputes.
+  2. Action: **Use agent**, choose **Exhibita Analyst**, with a prompt such as: "Triage the new card dispute {{issue.key}}. Give Exhibita's recommendation, why, the exhibits that support it by letter, and the strongest point against us. Never give a chance of winning."
+  3. Action: **Comment on work item**, internal only, with `Exhibita Analyst triage (AI generated; check each cited exhibit in the Exhibita panel): {{agentResponse}}`.
+  4. Turn the rule on. The first time, Jira asks a site admin to connect Automation to Rovo.
+
+  The agent only reads. It explains Exhibita's decision; it never makes one, and it cannot change anything.
+
+**MCP (optional):** an organization admin turns on "Expose tools to MCP-compatible apps" for Exhibita in Atlassian Administration (Apps, then Sites, then your site, then Connected apps). The same six tools are available to Exhibita Analyst in Rovo, so MCP is not needed to try them. See [mcp/skill.md](mcp/skill.md), which also covers a known Atlassian issue for apps installed in both Jira and Confluence.
 
 **Remove demo data** on the setup page deletes only what setup created.
 
 **What is real and what is demo.** The webhook takes in real Stripe-compatible dispute events, and evidence is read live from Jira, Jira Service Management and Confluence. Orders, payments and refunds are read from Exhibita's own tables, which the demo fills with synthetic data; a merchant would sync them from their order and payment systems, which is not built yet. Defense packs go in the space demo setup creates.
-
-**Rovo (optional):** Rovo is not included on free Cloud developer sites. On a site with Rovo, Exhibita Analyst appears in Rovo chat, and the panel shows **Ask Rovo** buttons.
-
-**MCP (optional):** an organization admin turns on "Expose tools to MCP-compatible apps" for Exhibita in Atlassian Administration (Apps, then Sites, then your site, then Connected apps). See [mcp/skill.md](mcp/skill.md), which also covers a known Atlassian issue for apps installed in both Jira and Confluence.
 
 ## Docs
 - [Product spec](docs/SPEC.md)

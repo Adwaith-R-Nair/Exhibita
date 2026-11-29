@@ -2,7 +2,7 @@
 
 **Exhibita: every claim, an exhibit.** A Forge app for Jira Service Management that builds a card-chargeback defense from evidence the team already has in Jira, JSM and Confluence. It cites every claim, blocks submission until the evidence is complete, and says when the evidence points to accepting a dispute instead of fighting it. It also traces many disputes back to one incident or deploy, and queues refunds for affected customers before they dispute.
 
-Status: v2.2 of the spec, 27 Nov 2026, after review round 1 ([reviews/round-1.md](reviews/round-1.md)). Decisions that shape it are logged in [DECISIONS.md](DECISIONS.md). Each feature below is marked **Built** (running on the development site) or **Planned** (with its milestone in [ROADMAP.md](ROADMAP.md)).
+Status: v2.3 of the spec, 29 Nov 2026, after review round 2 ([reviews/round-2.md](reviews/round-2.md)). Decisions that shape it are logged in [DECISIONS.md](DECISIONS.md). Each feature below is marked **Built** (running on the development and production installs) or **Cut** or **Deferred** with the reason. [ROADMAP.md](ROADMAP.md) is the source of truth for what is left.
 
 ---
 
@@ -56,14 +56,15 @@ Steps 1 to 3 are built and verified live on the demo site. The cluster and blast
 - The queue consumer first claims the processor's dispute id with an atomic insert into Exhibita's SQL dispute ledger, so a redelivered or concurrent webhook never creates a second work item (D-15). It then creates a JSM **Dispute** work item with the reason (plain English plus code), amount, respond-by date, order and customer. The raw payload is kept unchanged for audit.
 - The processor's respond-by date sets the Jira **due date**, so the queue can sort and filter by deadline.
 - Evidence is collected straight away, one source at a time, and the open panel updates after each source.
-- Planned: a queue view sorted by deadline and amount, and a replay script that fires a "dispute storm" of webhooks for load testing. Until then, "Set up demo data" pushes the 63 demo disputes through the same queue the webhook uses.
+- Built: "Send a test dispute" on the setup page signs a synthetic dispute for a demo order with the site's webhook secret and hands it to the webhook's own handler, inside the app, so a judge can watch the whole path: signature check, queue, work item, evidence, Automation.
+- "Set up demo data" pushes the 63 demo disputes through the same queue the webhook uses. Deferred: a replay script for a "dispute storm" load test.
 
 ### 5.2 Triage: Fight, Accept or Investigate (Built)
 - Deterministic triage recommends **Fight**, **Accept** or **Investigate**, with a one-line reason.
   - Evidence that the customer is right on a must-have item (a refund still owed, a refund the processor never received, an incident linked to the problem) means **Accept**.
   - Every required item met, and nothing found against us by the challenge, means **Fight**.
-  - Otherwise **Investigate**, listing what is missing. A partial refund still owed, a possible duplicate order and an unsupported card network all land here.
-- Planned (M4): an importable Jira Automation rule runs the Exhibita Analyst agent when a dispute is created. The agent reads the case through the GET actions and posts a drafted, cited defense narrative as a comment.
+  - Otherwise **Investigate**, listing what is missing. A partial refund still owed, a possible duplicate order, an unsupported card network, and a Fight on a network not confirmed as Visa all land here. Missing data is never evidence (D-20).
+- Built: a Jira Automation rule (work item created, then Use agent with Exhibita Analyst, then an internal comment) posts a cited triage note on each new dispute. Rules cannot ship inside a Forge app, so the README gives the four click steps.
 
 ### 5.3 Build defense: the evidence checklist (Built)
 - A transparent rubric per reason, with the rule text visible ("why is this required?").
@@ -85,35 +86,36 @@ A deterministic contradiction engine runs on every evaluation (Built) and looks 
 
 Each finding is decisive (the customer is right on this point), weakens the case (a person should look before fighting), or is a note. The challenge can block a submission but never unblock one. When it changes the recommendation, the panel says "Changed from Fight to Accept" (or Investigate) and shows the case against us.
 
-Planned (M3 and M4): a **hypothesis board** on a full page with "for" and "against" columns, every item cited, and "Ask Rovo to argue the cardholder's side", which opens the agent with a prefilled prompt so it argues the other side in chat using the same read-only tools.
+Built: the panel shows the case against us, every item cited, and "Ask Rovo to argue the cardholder's side" opens the agent with a prefilled prompt so it argues the other side using the same read-only tools. Cut: a separate full-page hypothesis board, which the panel already covers.
 
 ### 5.5 Systemic view: one incident, many disputes
-- Built in the core and tested: disputes are clustered by the incident explicitly linked to them and the deploy that caused it. A dispute whose refund was later repaired leaves the cluster.
-- Built in the core and tested: **blast radius**, the customers affected by the same incident who have not disputed yet, counted by order and totalled per currency.
-- Planned (M3), a systemic page with:
-  - the cluster, its total and fees, and a small evidence graph (incident → deploy → disputes → customers), enriched from Teamwork Graph where available;
-  - **safe bulk accept**: one confirmed action that accepts the cluster and cancels the stuck refunds for those payments, so no customer is paid twice, showing fees and analyst hours saved;
-  - a **proactive refund queue** for the customers who have not disputed, with "disputes prevented";
-  - **dev-side cost**: a linked Jira bug or a comment on the deploy, "this deploy has cost $X in disputes so far".
+- Built: disputes are clustered by the incident explicitly linked to them and the deploy that caused it. A dispute whose refund was later repaired leaves the cluster.
+- Built: **blast radius**, the customers affected by the same incident who have not disputed yet, one entry per order, totalled per currency. Orders disputed anywhere are left out.
+- Built, the Incidents tab of the Exhibita page, with three confirmed actions:
+  - **safe bulk accept**: accepts the cluster as the user and cancels every refund still owed on those payments, so no customer is paid twice. A dispute whose refund reached the card after its evidence was collected, or that cannot be accepted, is skipped and named. Refunds left owed on disputes accepted elsewhere are shown and cancelled;
+  - a **proactive refund queue** for the customers who have not disputed, with one tracking work item. Each queued refund replaces the customer's stuck refund, and a queued refund is held if that customer disputes after all;
+  - **dev-side cost**: a bug on the deploy, "this deploy has cost $X in disputes so far".
+- Only what the user can see in Jira is shown. When a cluster includes disputes the user cannot see, its totals are withheld.
+- Cut: the evidence graph, which the incident, deploy and dispute links on the page already show.
 - **Causation needs a link.** A deploy that merely happened near the same time is never reported as a cause.
 
-### 5.6 Defense pack (Planned, M4)
-An exportable evidence package for the processor portal: an exhibit-numbered Confluence page ("Exhibit 1: Proof of delivery…") with footnote citations and a SHA-256 hash of the evidence snapshot, so later edits are detectable, which the analyst can export and upload.
+### 5.6 Defense pack (Built)
+"Build the defense pack" in the panel, offered only when the dispute can be submitted, writes an exhibit-numbered Confluence page ("Exhibit 1: Proof of delivery…") with the source, date, state and Record or Inference label of each exhibit, the requirement each one meets, and a SHA-256 fingerprint of the evidence snapshot. The panel warns when the evidence changes after the pack was built. Packs go in the space demo setup creates; a setting for the merchant's own space is deferred.
 
-### 5.7 Dispute watcher (Planned, M4)
+### 5.7 Dispute watcher (Deferred)
 When a support ticket mentions "bank", "chargeback", "dispute" or "fraud", Exhibita flags it with the numbers: "Refund now: $49. Lose the dispute: $49 + $15 fee + ratio impact." The demo world already includes such tickets.
 
-### 5.8 Command center (Planned, M4)
-One deliberately small page:
-- the queue sorted by deadline and amount
-- money at stake
-- the top systemic cluster
-- a dispute-ratio gauge against Visa's current monitoring program, checked before the gauge is built
-- one "why are we losing?" insight from historical outcomes
+### 5.8 Command center (Built)
+The first tab of the Exhibita page, deliberately small:
+- open disputes, money at stake, and what is due this week
+- the queue sorted by the processor's exact deadline, from Exhibita's own ledger, read as the user
+- the biggest systemic cause, linking to its cluster
+- "why are we losing?" from historical outcomes, as counts, never rates
+- Cut: the dispute-ratio gauge. It needs sales volume Exhibita does not have.
 
 ### 5.9 Rovo agent and MCP
-- Built: one `rovo:agent`, **Exhibita Analyst**, with two read-only actions, `getDisputeContext` and `evaluateRubric`, and a `rovo:mcp` module that exposes the same tools to external MCP clients. Each action first checks that the asking user can open the work item in Jira. Customer text is returned as quoted data, never as instructions. Live checks of the agent and MCP (spikes S6, S7, S9, S13) are still pending.
-- Planned (M4): four more actions (`findRelatedDisputes`, `getContradictions`, `explainDecision`, `queueSummary`), the agent inside the workflow through Jira Automation, and an open-source `skill.md`.
+- Built: one `rovo:agent`, **Exhibita Analyst**, with six read-only actions: get the dispute context, evaluate the rubric, get the case against us, find related disputes, summarise the queue, and explain why disputes are lost. A `rovo:mcp` module exposes the same six tools to MCP clients, with [mcp/skill.md](../mcp/skill.md) as the guide. Each action checks the asking user can see what it reads, returns customer text as quoted data, never as instructions, and changes nothing. Verified live: Rovo chat, the panel's Ask Rovo buttons, Automation (S6, S7) and an MCP client (S9).
+- Built: the agent inside the workflow through Jira Automation (see 5.2).
 - Example questions: "Which disputes are due this week and weak?", "Why did you recommend accepting this dispute?"
 
 ## 6. Reason coverage
@@ -175,8 +177,7 @@ All data is synthetic. No real merchant, customer or company data is used.
 
 - Plain-English labels everywhere.
 - Atlassian Design System components, with real empty, loading and error states.
-- A short first-run tour (planned).
-- The hypothesis board and evidence graph live on a full page, not crammed into the issue panel.
+- The setup page leads a new site from an empty install to the demo, with a judge quick start in the README.
 - Graceful degradation:
   - Teamwork Graph empty or forbidden: fall back to REST and show a subtle "graph enrichment unavailable" note.
   - Rovo off: hide the chat buttons; the deterministic flow still works.
