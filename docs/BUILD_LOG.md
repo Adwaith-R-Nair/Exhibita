@@ -67,6 +67,29 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## M5, part 1: the judge's path on a fresh install (29 Nov 2026)
+
+The first production deploy, installed on a site where production had never run, walked exactly as a judge would. It found more than any review had.
+
+### Broke, and how it was fixed
+- **Not eligible for Runs on Atlassian.** `forge eligibility` said the web trigger "can egress data", because the function built its own replies. The intake now declares its ten replies in the manifest (`response.type: static`) and only picks one by key; a test fails if the code and manifest disagree. Every reply was checked live with signed and unsigned requests. Production and development are now eligible (`9e3d2af`).
+- **The Exhibita page failed on a fresh install** with "Unknown SQL execution error": the page was opened at 14:21:18, and Forge delivered the install event that runs the migrations at 14:22:11. Every query now goes through one helper that runs the migrations and retries once on a missing table (`071feee`).
+- **A fresh install showed a command center of zeros** with nothing to say what to do. It now explains where disputes come from and links to setup (`9e494fe`).
+- **Jira-only install:** setup failed with a raw Confluence 403, "The app is not installed on this instance". Setup now checks Confluence first and says to install Exhibita in Confluence too.
+- **Messages cut in half:** Forge prefixes errors thrown by resolvers and truncates them to about 150 characters. Resolvers now return failures as data and the page rethrows the full text; platform timeouts are reworded plainly.
+- **Project name taken:** setup stopped with "A project with that name already exists" because the site had a "Disputes" project under another key. Names like Disputes, Incidents and Customer support are common on real sites. The disputes project now tries labelled names, one try per setup step.
+- **A fix that broke the time limit:** the first version tried every name inside one call, and a step hit Forge's 25 second limit live. The retry moved into setup's resumable steps (`0afabb4`).
+- **The panel showed on every work item,** including support tickets. A display condition now limits it to disputes (`fcaaa83`), checked with Jira's expression API and live.
+
+### Found, not fixed (and why)
+- A site with both the development and production installs shares one dispute workflow, which carries only the first environment's submit check. A judge's site has one install, so this only affects our own test site.
+- A webhook body with a trailing newline failed its signature check, which suggests the platform trims the body before the app sees it. Processors send JSON without one, so this is noted, not worked around.
+
+### Verified live (production, fresh install)
+Demo setup finished, 63 of 63 demo disputes reach their intended recommendation, and 10 of 10 validation cases pass. Platform checks all pass once Exhibita is also installed in Confluence.
+
+---
+
 ## M4, part 3: Exhibita over MCP (29 Nov 2026)
 
 ### Blocked, and how it was cleared
