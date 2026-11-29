@@ -252,7 +252,7 @@ export async function allLedgerIssues(): Promise<{ externalId: string; issueKey:
  * or was cancelled because a proactive refund for this incident replaced it (those customers are still
  * owed, through the queue).
  */
-export async function affectedOrdersFor(incidentKey: string): Promise<{ orderId: string; customer: string; amount: number; currency: string; refundId: string }[]> {
+export async function affectedOrdersFor(incidentKey: string): Promise<{ orderId: string; customer: string; amount: number; currency: string; refundIds: string[] }[]> {
   const rows = await query(
     `SELECT r.id AS refund_id, r.order_id, o.customer_id, r.amount, r.currency
      FROM incident_impacts i
@@ -264,7 +264,17 @@ export async function affectedOrdersFor(incidentKey: string): Promise<{ orderId:
      ORDER BY r.order_id`,
     incidentKey,
   );
-  return rows.map((r) => ({ orderId: String(r.order_id), customer: String(r.customer_id), amount: Number(r.amount), currency: String(r.currency), refundId: String(r.refund_id) }));
+  // One entry per order and currency, so the page's totals, the tracking item and the queue (one row per
+  // order) all agree when an order has more than one stuck refund (review round 2).
+  const byOrder = new Map<string, { orderId: string; customer: string; amount: number; currency: string; refundIds: string[] }>();
+  for (const r of rows) {
+    const key = `${String(r.order_id)}\u0000${String(r.currency)}`;
+    const o = byOrder.get(key) ?? { orderId: String(r.order_id), customer: String(r.customer_id), amount: 0, currency: String(r.currency), refundIds: [] };
+    o.amount += Number(r.amount);
+    o.refundIds.push(String(r.refund_id));
+    byOrder.set(key, o);
+  }
+  return [...byOrder.values()];
 }
 
 const OWED_STATUSES = "('requested', 'approved', 'initiated', 'completed')";

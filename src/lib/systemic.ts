@@ -313,7 +313,7 @@ async function queueRefundsLocked(view: ClusterView, incidentKey: string, accoun
   await queueProactiveRefunds(incidentKey, orders, accountId, trackingKey);
   // The queued refund replaces the stuck one: left owed, a replay of the refund worker would pay again.
   await voidRefunds(
-    orders.flatMap((o) => (o.refundId ? [o.refundId] : [])),
+    orders.flatMap((o) => o.refundIds ?? []),
     `Replaced by a proactive refund (${incidentKey}, tracked in ${trackingKey})`,
   );
   actions.refundsQueued = { at: new Date().toISOString(), by: accountId, count: orders.length, trackingKey };

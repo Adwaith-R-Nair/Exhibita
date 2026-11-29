@@ -35,13 +35,29 @@ resolver.define('getView', async () => {
   const visible = await visibleToUser([...new Set(keys)]);
   return {
     ...view,
-    clusters: view.clusters.map((c) => ({
-      ...c,
-      disputes: c.disputes.filter((d) => visible.has(d.issueKey)),
-      hiddenFromYou: c.disputes.filter((d) => !visible.has(d.issueKey)).length,
-      incidentTitle: visible.has(c.cluster.incidentKey) ? c.incidentTitle : null,
-      deployTitle: c.cluster.deployKey && visible.has(c.cluster.deployKey) ? c.deployTitle : null,
-    })),
+    clusters: view.clusters.map((c) => {
+      const seen = (key: string) => visible.has(key);
+      const hiddenFromYou = c.disputes.filter((d) => !seen(d.issueKey)).length;
+      const withheld = hiddenFromYou > 0;
+      const accept = c.plan.accept.filter((a) => seen(a.issueKey));
+      return {
+        ...c,
+        // Only what this user can see leaves the server. The customer list stays in the refund queue.
+        cluster: { ...c.cluster, disputes: c.cluster.disputes.filter((d) => seen(d.issueKey)), totals: withheld ? [] : c.cluster.totals },
+        plan: { ...c.plan, accept, voidRefunds: c.plan.voidRefunds.filter((v) => seen(v.issueKey)), proactive: [] },
+        // Totals over disputes this user cannot see would reveal what Jira hides: withhold them instead.
+        blast: withheld
+          ? { ...c.blast, disputesSoFar: accept.length, disputeCostSoFar: [], notYetDisputed: [], customersNotYetDisputed: 0, proactiveRefundTotals: [], analystHoursSavedByBulkAccept: 0 }
+          : { ...c.blast, notYetDisputed: [] },
+        labels: withheld ? { disputed: 'withheld', cost: 'withheld', owed: 'withheld' } : c.labels,
+        disputes: c.disputes.filter((d) => seen(d.issueKey)),
+        openToAccept: c.disputes.filter((d) => seen(d.issueKey) && !d.done).length,
+        hiddenFromYou,
+        totalsWithheld: withheld,
+        incidentTitle: seen(c.cluster.incidentKey) ? c.incidentTitle : null,
+        deployTitle: c.cluster.deployKey && seen(c.cluster.deployKey) ? c.deployTitle : null,
+      };
+    }),
   };
 });
 

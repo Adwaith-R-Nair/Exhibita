@@ -102,8 +102,8 @@ export interface AffectedOrder {
   customer: string;
   amount: MinorUnits;
   currency: Currency;
-  /** The stuck refund a proactive refund replaces. */
-  refundId?: string;
+  /** The stuck refunds a proactive refund replaces. */
+  refundIds?: string[];
 }
 
 export interface BlastRadiusOptions {

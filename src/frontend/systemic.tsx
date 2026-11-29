@@ -13,6 +13,7 @@ interface ClusterView {
   openToAccept: number;
   pendingRepairs: number;
   hiddenFromYou?: number;
+  totalsWithheld?: boolean;
   actions: {
     accepted?: { at: string; count: number };
     refundsQueued?: { at: string; count: number; trackingKey: string | null };
@@ -109,12 +110,19 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
           )}
         </Stack>
 
-        <Inline space="space.400" shouldWrap>
-          <Stat value={`${blast.disputesSoFar} disputes`} label={`${view.labels.disputed} disputed`} />
-          <Stat value={view.labels.cost} label="cost so far, with dispute fees" />
-          <Stat value={`${blast.customersNotYetDisputed} customers`} label={`not disputed yet, owed ${view.labels.owed}`} />
-          <Stat value={`about ${blast.analystHoursSavedByBulkAccept} hours`} label="of analyst time saved by accepting together" />
-        </Inline>
+        {view.totalsWithheld && (
+          <SectionMessage appearance="information" title="Some totals are withheld">
+            <Text>{`This incident includes ${view.hiddenFromYou} disputes you do not have access to in Jira, so the cluster's totals are not shown to you. Actions you take apply only to the disputes you can see.`}</Text>
+          </SectionMessage>
+        )}
+        {!view.totalsWithheld && (
+          <Inline space="space.400" shouldWrap>
+            <Stat value={`${blast.disputesSoFar} disputes`} label={`${view.labels.disputed} disputed`} />
+            <Stat value={view.labels.cost} label="cost so far, with dispute fees" />
+            <Stat value={`${blast.customersNotYetDisputed} customers`} label={`not disputed yet, owed ${view.labels.owed}`} />
+            <Stat value={`about ${blast.analystHoursSavedByBulkAccept} hours`} label="of analyst time saved by accepting together" />
+          </Inline>
+        )}
 
         <Text>
           {shown.map((d, i) => (

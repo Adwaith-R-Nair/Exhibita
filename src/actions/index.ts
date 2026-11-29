@@ -146,7 +146,8 @@ export async function findRelatedDisputes(payload: ActionPayload) {
     linkBasis: 'Explicit links: incident impact records and Jira "causes" links, never timing.',
     disputes: view.disputes.filter((d) => visible.has(d.issueKey)).map((d) => ({ issueKey: d.issueKey, amount: formatMoney({ amount: d.amount as never, currency: d.currency }), status: d.status })),
     hiddenFromYou: view.disputes.length - visible.size,
-    blastRadius: {
+    // Totals that include disputes the user cannot see would reveal them: withheld in that case.
+    blastRadius: view.disputes.length > visible.size ? 'Withheld: the cluster includes disputes you do not have access to.' : {
       disputesSoFar: view.blast.disputesSoFar,
       disputedAmount: view.labels.disputed,
       costSoFarWithFees: view.labels.cost,
