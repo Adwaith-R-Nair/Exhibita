@@ -177,6 +177,7 @@ interface QueueView {
   atStake: string;
   dueThisWeek: number;
   dueThisWeekAtStake: string;
+  setupUrl: string | null;
   items: { issueKey: string; dueDate: string | null; daysLeft: number | null; overdue: boolean; amountLabel: string; reasonLabel: string | null; recommendation: 'fight' | 'accept' | 'investigate'; coverage: string; canSubmit: boolean }[];
 }
 
@@ -200,6 +201,20 @@ function CommandCenter({ view, onOpenIncidents }: { view: View | null; onOpenInc
     );
   }
   if (!queue) return <Spinner label="Reading the dispute queue" />;
+  if (queue.counts.total === 0 && !view?.clusters.length) {
+    return (
+      <SectionMessage appearance="discovery" title="No disputes yet">
+        <Stack space="space.100">
+          <Text>
+            Exhibita works on card disputes that arrive from your payment processor. To try it without one, a Jira admin can build a synthetic
+            demo world (about 60 disputes with their evidence) from the setup page. To use it for real, send your processor's dispute webhooks to
+            the address on the same page.
+          </Text>
+          {queue.setupUrl && <Link href={queue.setupUrl}>Open the Exhibita setup page</Link>}
+        </Stack>
+      </SectionMessage>
+    );
+  }
   const top = view?.clusters[0];
   const head = {
     cells: ['Dispute', 'Due', 'Amount', 'Reason', 'Exhibita says', 'Evidence'].map((h) => ({ key: h, content: h })),

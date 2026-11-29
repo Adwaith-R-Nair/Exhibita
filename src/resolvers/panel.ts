@@ -1,6 +1,7 @@
 // Backend for the issue panel: evaluates the dispute on the current work item, and re-collects evidence.
 
 import Resolver from '@forge/resolver';
+import { appUrls } from '../core/app-urls';
 import { collectAndSave } from '../lib/collect';
 import { getConfig } from '../lib/config';
 import { evaluateIssue } from '../lib/evaluate-issue';
@@ -11,10 +12,7 @@ import { loadRecord } from '../lib/records';
 type Ctx = { extension?: { issue?: { key?: string; id?: string | number } }; localId?: string };
 
 /** The Exhibita page's address, from this module's extension id: .../extension/{app}/{env}/static/{module}. */
-const pageUrlOf = (context: unknown): string | null => {
-  const m = /extension\/([^/]+)\/([^/]+)\/static\//.exec((context as Ctx).localId ?? '');
-  return m ? `/jira/apps/${m[1]}/${m[2]}` : null;
-};
+const pageUrlOf = (context: unknown): string | null => appUrls((context as Ctx).localId)?.page ?? null;
 
 const issueOf = (context: unknown) => {
   const issue = (context as Ctx).extension?.issue;

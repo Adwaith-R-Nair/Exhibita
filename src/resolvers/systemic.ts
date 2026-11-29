@@ -1,6 +1,7 @@
 // Backend for the Exhibita page: the incidents behind disputes and the confirmed cluster actions.
 
 import Resolver from '@forge/resolver';
+import { appUrls } from '../core/app-urls';
 import { getConfig } from '../lib/config';
 import { requireProjectPermissions } from '../lib/permissions';
 import { audit } from '../lib/sql';
@@ -32,7 +33,7 @@ resolver.define('getView', async () => {
 });
 
 /** The command center's queue: open disputes the user can see, soonest deadline first. */
-resolver.define('getQueue', async () => {
+resolver.define('getQueue', async ({ context }) => {
   const { projectKey } = await getConfig();
   await requireProjectPermissions(projectKey, ['BROWSE_PROJECTS'], 'see disputes');
   const all = summarizeQueue(await loadOpenQueue(), {}, new Date().toISOString());
@@ -42,6 +43,7 @@ resolver.define('getQueue', async () => {
     atStake: formatMoney(all.atStake),
     dueThisWeek: week.length,
     dueThisWeekAtStake: formatMoney(totalsByCurrency(week)),
+    setupUrl: appUrls((context as { localId?: string }).localId)?.setup ?? null,
     items: all.items.slice(0, 15).map((i) => ({ ...i, amountLabel: formatMoney({ amount: i.amount, currency: i.currency }) })),
   };
 });
