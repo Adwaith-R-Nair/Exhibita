@@ -39,15 +39,60 @@ export function validatorExtensionKey(localId: string, validatorModuleKey: strin
   return `${m[1]}${validatorModuleKey}`;
 }
 
+/** A status that already exists on the site. */
+export interface ExistingStatus {
+  id: string;
+  name: string;
+  category: string;
+  /** Global statuses can be shared; project-scoped ones belong to another team-managed project. */
+  global: boolean;
+}
+
+export type PlannedStatus = { id: string; name: string } | { name: string };
+
+const variant = (name: string) => `${name} (dispute)`;
+
+/**
+ * Decide, for each dispute status, whether to reuse an existing status or create one, and under which
+ * name. A site can already have a status with our name that means something else (found live: a demo
+ * site's "Accepted" was not a done status); Jira refuses a second status with that name, so a clearly
+ * named variant is used instead of failing or borrowing the wrong meaning.
+ */
+export function planStatuses(existing: readonly ExistingStatus[]): Record<StatusRef, PlannedStatus> {
+  const find = (name: string) => existing.filter((e) => e.name.toLowerCase() === name.toLowerCase());
+  const plan = {} as Record<StatusRef, PlannedStatus>;
+  for (const s of DISPUTE_STATUSES) {
+    const same = find(s.name);
+    const fits = same.find((e) => e.global && e.category === s.category);
+    if (fits) {
+      plan[s.ref] = { id: fits.id, name: fits.name };
+      continue;
+    }
+    if (same.length === 0) {
+      plan[s.ref] = { name: s.name };
+      continue;
+    }
+    const alt = find(variant(s.name)).find((e) => e.global && e.category === s.category);
+    plan[s.ref] = alt ? { id: alt.id, name: alt.name } : { name: variant(s.name) };
+  }
+  return plan;
+}
+
+/** The names a status lookup must try, for every dispute status and its variant. */
+export const STATUS_NAMES_TO_LOOK_UP: readonly string[] = DISPUTE_STATUSES.flatMap((s) => [s.name, variant(s.name)]);
+
+/** True for the dispute workflow's accepted status, under either of its names. */
+export const isAcceptedStatus = (name: string) => name === 'Accepted' || name === variant('Accepted');
+
 export interface WorkflowCreateInput {
-  /** Existing status ids by name; statuses not listed here are created. */
-  existingStatusIds: Readonly<Record<string, string>>;
+  /** What to reuse or create for each status, from planStatuses. */
+  statuses: Record<StatusRef, PlannedStatus>;
   validatorKey: string;
   /** Source of status reference UUIDs (crypto.randomUUID in production, a counter in tests). */
   uuid: () => string;
 }
 
-export function disputeWorkflowCreateBody({ existingStatusIds, validatorKey, uuid }: WorkflowCreateInput) {
+export function disputeWorkflowCreateBody({ statuses, validatorKey, uuid }: WorkflowCreateInput) {
   const refs = Object.fromEntries(DISPUTE_STATUSES.map((s) => [s.ref, uuid()])) as Record<StatusRef, string>;
   let nextId = 1;
   const transition = (t: (typeof TRANSITIONS)[number]) => ({
@@ -64,13 +109,16 @@ export function disputeWorkflowCreateBody({ existingStatusIds, validatorKey, uui
   });
   return {
     scope: { type: 'GLOBAL' as const },
-    statuses: DISPUTE_STATUSES.map((s) => ({
-      statusReference: refs[s.ref],
-      name: s.name,
-      statusCategory: s.category,
-      description: s.description,
-      ...(existingStatusIds[s.name] ? { id: existingStatusIds[s.name] } : {}),
-    })),
+    statuses: DISPUTE_STATUSES.map((s) => {
+      const planned = statuses[s.ref] ?? { name: s.name };
+      return {
+        statusReference: refs[s.ref],
+        name: planned.name,
+        statusCategory: s.category,
+        description: s.description,
+        ...('id' in planned ? { id: planned.id } : {}),
+      };
+    }),
     workflows: [
       {
         name: DISPUTE_WORKFLOW_NAME,

@@ -7,6 +7,7 @@ import { kvs } from '@forge/kvs';
 import { blastRadius, clusterDisputes, type BlastRadius, type Cluster, type DisputeCase } from '../core/cluster/cluster';
 import { formatMoney, planClusterActions, type ClusterPlan } from '../core/cluster/plan';
 import { whyWeLose, type LossInsight } from '../core/insights';
+import { isAcceptedStatus } from '../core/setup/workflow';
 import { chooseWorkType, type WorkTypeOption } from '../core/intake/issue-type';
 import { minor } from '../core/types';
 import { getSources } from './collect-input';
@@ -183,7 +184,7 @@ export async function acceptClusterStep(incidentKey: string, accountId: string):
   // idempotent, so repeating it is harmless, and skipping it could pay a customer twice.
   const statusOf = (key: string) => view.disputes.find((d) => d.issueKey === key);
   await voidRefunds(
-    view.plan.accept.filter((a) => statusOf(a.issueKey)?.status === 'Accepted').flatMap((a) => a.refundIds),
+    view.plan.accept.filter((a) => isAcceptedStatus(statusOf(a.issueKey)?.status ?? '')).flatMap((a) => a.refundIds),
     `Settled by accepting the chargeback (${incidentKey} cluster)`,
   );
   const open = view.plan.accept.filter((a) => !statusOf(a.issueKey)?.done);

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   disputeWorkflowCreateBody,
   hasSubmitValidator,
+  isAcceptedStatus,
+  planStatuses,
   SUBMIT_TRANSITION,
   validatorExtensionKey,
 } from '../../src/core/setup/workflow';
@@ -21,7 +23,7 @@ describe('validatorExtensionKey', () => {
 describe('disputeWorkflowCreateBody', () => {
   let n = 0;
   const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
-  const body = disputeWorkflowCreateBody({ existingStatusIds: { New: '10010' }, validatorKey: VALIDATOR, uuid });
+  const body = disputeWorkflowCreateBody({ statuses: planStatuses([{ id: '10010', name: 'New', category: 'TODO', global: true }]), validatorKey: VALIDATOR, uuid });
   const wf = body.workflows[0]!;
 
   it('puts the Exhibita validator on Submit to network and nowhere else', () => {
@@ -56,5 +58,42 @@ describe('hasSubmitValidator', () => {
     expect(hasSubmitValidator([{ name: SUBMIT_TRANSITION, validators: [rule] }], VALIDATOR)).toBe(true);
     expect(hasSubmitValidator([{ name: 'Accept dispute', validators: [rule] }], VALIDATOR)).toBe(false);
     expect(hasSubmitValidator([{ name: SUBMIT_TRANSITION, validators: [] }], VALIDATOR)).toBe(false);
+  });
+});
+
+describe('planStatuses (found live on a site with its own "Accepted" status)', () => {
+  const g = (id: string, name: string, category: string) => ({ id, name, category, global: true });
+
+  it('reuses a global status with the same name and category', () => {
+    const plan = planStatuses([g('10010', 'New', 'TODO')]);
+    expect(plan.new).toEqual({ id: '10010', name: 'New' });
+  });
+
+  it('uses a clearly named variant when the name exists with a different meaning', () => {
+    const plan = planStatuses([g('3', 'Accepted', 'IN_PROGRESS')]);
+    expect(plan.accepted).toEqual({ name: 'Accepted (dispute)' });
+  });
+
+  it('reuses that variant on a later run', () => {
+    const plan = planStatuses([g('3', 'Accepted', 'IN_PROGRESS'), g('77', 'Accepted (dispute)', 'DONE')]);
+    expect(plan.accepted).toEqual({ id: '77', name: 'Accepted (dispute)' });
+  });
+
+  it('never reuses a project-scoped status', () => {
+    const plan = planStatuses([{ id: '9', name: 'Won', category: 'DONE', global: false }]);
+    expect(plan.won).toEqual({ name: 'Won (dispute)' });
+  });
+
+  it('feeds the workflow body: reused statuses carry their id, created ones their chosen name', () => {
+    let n = 0;
+    const body = disputeWorkflowCreateBody({ statuses: planStatuses([g('3', 'Accepted', 'IN_PROGRESS'), g('10010', 'New', 'TODO')]), validatorKey: VALIDATOR, uuid: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` });
+    expect(body.statuses.find((s) => s.name === 'Accepted (dispute)')).not.toHaveProperty('id');
+    expect(body.statuses.find((s) => s.name === 'New')).toMatchObject({ id: '10010' });
+  });
+
+  it('recognises either name as the accepted status', () => {
+    expect(isAcceptedStatus('Accepted')).toBe(true);
+    expect(isAcceptedStatus('Accepted (dispute)')).toBe(true);
+    expect(isAcceptedStatus('Accepted by finance')).toBe(false);
   });
 });

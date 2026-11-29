@@ -4,10 +4,12 @@
 
 import api, { route } from '@forge/api';
 import {
-  DISPUTE_STATUSES,
   DISPUTE_WORKFLOW_NAME,
   disputeWorkflowCreateBody,
   hasSubmitValidator,
+  planStatuses,
+  STATUS_NAMES_TO_LOOK_UP,
+  type ExistingStatus,
 } from '../core/setup/workflow';
 import { findProject, JiraError, SERVICE_PROJECT_TEMPLATES, type ProjectSummary } from './jira';
 
@@ -161,17 +163,20 @@ async function findWorkflow(name: string, as: Requester): Promise<WorkflowRead |
   return res.workflows.find((w) => w.name === name) ?? null;
 }
 
-async function existingStatusIds(as: Requester): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  // One lookup per status, in parallel: seven sequential calls were a large part of the step's time.
-  await Promise.all(DISPUTE_STATUSES.map(async (s) => {
-    const res = await call<{ values: { id: string; name: string; statusCategory: string; scope?: { type: string } }[] }>(
-      as, route`/rest/api/3/statuses/search?searchString=${s.name}&maxResults=50`, `Looking up status ${s.name}`,
-    );
-    const hit = res.values.find((v) => v.name.toLowerCase() === s.name.toLowerCase() && (!v.scope || v.scope.type === 'GLOBAL') && v.statusCategory === s.category);
-    if (hit) out[s.name] = hit.id;
-  }));
-  return out;
+/** Global and project statuses whose names match the dispute statuses or their variants. */
+async function lookUpStatuses(as: Requester): Promise<ExistingStatus[]> {
+  const found = await Promise.all(
+    STATUS_NAMES_TO_LOOK_UP.map(async (name) => {
+      const res = await call<{ values: { id: string; name: string; statusCategory: string; scope?: { type: string } }[] }>(
+        as, route`/rest/api/3/statuses/search?searchString=${name}&maxResults=50`, `Looking up status ${name}`,
+      );
+      return res.values
+        .filter((v) => v.name.toLowerCase() === name.toLowerCase())
+        .map((v) => ({ id: v.id, name: v.name, category: v.statusCategory, global: !v.scope || v.scope.type === 'GLOBAL' }));
+    }),
+  );
+  const byId = new Map(found.flat().map((s) => [s.id, s]));
+  return [...byId.values()];
 }
 
 export type WorkflowSetup = { workflowId: string; created: boolean; validator: 'present' | 'missing' };
@@ -182,7 +187,7 @@ export async function ensureDisputeWorkflow(validatorKey: string, as: Requester 
   if (existing) {
     return { workflowId: existing.id, created: false, validator: hasSubmitValidator(existing.transitions, validatorKey) ? 'present' : 'missing' };
   }
-  const body = disputeWorkflowCreateBody({ existingStatusIds: await existingStatusIds(as), validatorKey, uuid: () => crypto.randomUUID() });
+  const body = disputeWorkflowCreateBody({ statuses: planStatuses(await lookUpStatuses(as)), validatorKey, uuid: () => crypto.randomUUID() });
   const created = await call<{ workflows: { id: string }[] }>(as, route`/rest/api/3/workflows/create`, 'Creating the dispute workflow', {
     method: 'POST',
     body,
@@ -239,7 +244,8 @@ export async function startDisputeWorkflowMapping(project: ProjectSummary, typeI
   }
 
   const oldWorkflow = scheme.issueTypeMappings[typeId] ?? scheme.defaultWorkflow;
-  const newStatusId = (await existingStatusIds(as))['New'];
+  const planned = planStatuses(await lookUpStatuses(as)).new;
+  const newStatusId = planned && 'id' in planned ? planned.id : undefined;
   if (!newStatusId) throw new Error('The New status is missing; create the dispute workflow first');
   const oldStatuses = await statusIdsOfWorkflow(oldWorkflow, as).catch(() => [] as string[]);
 
