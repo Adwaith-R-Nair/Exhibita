@@ -26,7 +26,7 @@ const dispute = (reasonCode: string, overrides: Partial<Dispute> = {}): Dispute 
   customer: 'cus_1',
   amount: minor(8000),
   currency: 'USD',
-  processorReason: 'test',
+  network: 'visa', processorReason: 'test',
   reasonCode,
   respondBy: '2026-12-04T00:00:00Z',
   receivedAt: '2026-11-20T00:00:00Z',

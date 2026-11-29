@@ -451,10 +451,12 @@ function cancellation({ input, order }: Context): EvidenceItem[] {
     {
       id: `ev-cancellation-${order.id}`,
       type: 'cancellation',
-      state: before ? 'cancelled-before-charge' : 'none-before-charge',
+      // An empty cancellation field is not proof the customer never cancelled: they may have asked by email
+      // or in a system that does not feed this record (review round 2). Only a cancellation recorded after
+      // the charge is evidence the charge itself was valid.
+      state: before ? 'cancelled-before-charge' : cancelled !== null ? 'none-before-charge' : 'none-recorded',
       kind: 'fact',
       source: orderSource(order, 'Subscription status'),
-      // The cancellation field is a recorded fact either way: when it is empty, nothing was cancelled by the charge.
       at: before ? order.subscriptionCancelledAt! : chargedAt,
       ...(order.subscriptionCancelledAt && !before ? { note: `Cancelled on ${order.subscriptionCancelledAt.slice(0, 10)}, after this charge.` } : {}),
     },

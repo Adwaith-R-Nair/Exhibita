@@ -23,7 +23,7 @@ const dispute = (reasonCode: string, overrides: Partial<Dispute> = {}): Dispute 
   customer: 'cus_demo_0001',
   amount: minor(8900),
   currency: 'USD',
-  processorReason: 'test',
+  network: 'visa', processorReason: 'test',
   reasonCode,
   respondBy: '2026-12-04T00:00:00.000Z',
   receivedAt: RECEIVED,
@@ -440,9 +440,12 @@ describe('cancellation', () => {
     expect(cancel('2026-09-20T00:00:00.000Z')).toMatchObject({ state: 'cancelled-before-charge', at: '2026-09-20T00:00:00.000Z' });
   });
 
-  it('maps no cancellation, or one after the charge, to none-before-charge', () => {
-    expect(cancel(null)).toMatchObject({ state: 'none-before-charge', at: PURCHASED });
+  it('maps a cancellation after the charge to none-before-charge', () => {
     expect(cancel('2026-10-05T00:00:00.000Z').state).toBe('none-before-charge');
+  });
+
+  it('never treats an empty cancellation field as proof the customer did not cancel (review round 2)', () => {
+    expect(cancel(null)).toMatchObject({ state: 'none-recorded', at: PURCHASED });
   });
 });
 

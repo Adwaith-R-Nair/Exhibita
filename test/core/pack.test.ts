@@ -7,7 +7,7 @@ import { finalVerdict } from '../../src/core/verdict';
 
 const dispute: Dispute = {
   externalId: 'dp_1', chargeId: 'ch_1', orderId: 'ORD-1', customer: 'cus_1', amount: minor(8900), currency: 'USD',
-  processorReason: 'product_not_received', reasonCode: 'visa-13.1', respondBy: '2026-12-10T00:00:00Z', receivedAt: '2026-11-20T00:00:00Z', purchasedAt: '2026-10-01T00:00:00Z',
+  network: 'visa', processorReason: 'product_not_received', reasonCode: 'visa-13.1', respondBy: '2026-12-10T00:00:00Z', receivedAt: '2026-11-20T00:00:00Z', purchasedAt: '2026-10-01T00:00:00Z',
 };
 const ev = (id: string, type: EvidenceItem['type'], state: string, key: string, kind: EvidenceItem['kind'] = 'fact', quote?: string): EvidenceItem => ({
   id, type, state, kind, source: { kind: 'sql', key, url: `https://example.test/${key}` }, at: '2026-10-05T10:00:00Z', ...(quote ? { meta: { quote } } : {}),

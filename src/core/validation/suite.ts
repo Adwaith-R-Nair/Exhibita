@@ -41,7 +41,7 @@ function fixtures() {
     customer: 'cus_val',
     amount: minor(Math.round(dollars * 100)),
     currency: 'USD',
-    processorReason: 'validation',
+    network: 'visa', processorReason: 'validation',
     reasonCode,
     respondBy: '2026-12-04T00:00:00Z',
     receivedAt: RECEIVED,

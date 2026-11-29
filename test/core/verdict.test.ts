@@ -6,7 +6,7 @@ import { finalVerdict } from '../../src/core/verdict';
 
 const dispute: Dispute = {
   externalId: 'dp_v', chargeId: 'ch_v', orderId: 'ORD-V', customer: 'cus_v', amount: minor(8900), currency: 'USD',
-  processorReason: 'product_not_received', reasonCode: 'visa-13.1', respondBy: '2026-12-04T00:00:00Z',
+  network: 'visa', processorReason: 'product_not_received', reasonCode: 'visa-13.1', respondBy: '2026-12-04T00:00:00Z',
   receivedAt: '2026-11-20T00:00:00Z', purchasedAt: '2026-10-01T12:00:00Z',
 };
 const ev = (id: string, type: EvidenceItem['type'], state: string, kind: EvidenceItem['kind'] = 'fact', quote?: string): EvidenceItem => ({

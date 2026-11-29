@@ -155,6 +155,9 @@ const NETWORK_NAMES: Record<'mastercard' | 'amex' | 'discover', string> = {
 
 const day = (iso: string) => iso.slice(0, 10);
 
+/** Blocks submission until someone confirms the card network: Visa rules are only safe for Visa disputes. */
+export const NETWORK_UNCONFIRMED = 'Card network confirmed as Visa';
+
 export const CREDIT_DEFENSE_LABEL = 'Credit issued before the dispute';
 
 /**
@@ -234,6 +237,13 @@ export function evaluateDispute(
     network === 'visa'
       ? ['Judged against Visa dispute rules.']
       : ['The card network is unknown, so Visa dispute rules were applied. Check the network before submitting.'];
+  // Visa rules can say what the evidence supports, but fighting under them is only safe once the network is
+  // known to be Visa (review round 2). Accepting is safe whatever the network, so it stands.
+  if (network !== 'visa' && recommendation === 'fight') {
+    recommendation = 'investigate';
+    why = `Under Visa rules the evidence supports fighting, but the card network is not confirmed. Confirm it is Visa before fighting. ${why}`;
+    blockers.push(NETWORK_UNCONFIRMED);
+  }
 
   return {
     supported: true,

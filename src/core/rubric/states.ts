@@ -54,6 +54,7 @@ const PHRASES: Record<string, string> = {
   'denied-receipt': 'said it never arrived',
   'cancelled-before-charge': 'cancelled before the charge',
   'none-before-charge': 'no cancellation before the charge',
+  'none-recorded': 'no cancellation on record, which does not show the customer never asked',
   authenticated: 'authenticated',
   'not-attempted': 'not attempted',
   'ce30-eligible': 'eligible for Compelling Evidence 3.0',

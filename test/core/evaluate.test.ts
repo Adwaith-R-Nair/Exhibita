@@ -20,7 +20,7 @@ const dispute = (reasonCode: string, dollars: number, overrides: Partial<Dispute
   customer: 'cus_1',
   amount: minor(Math.round(dollars * 100)),
   currency: 'USD',
-  processorReason: 'test',
+  network: 'visa', processorReason: 'test',
   reasonCode,
   respondBy: '2026-12-04T00:00:00Z',
   receivedAt: '2026-11-20T00:00:00Z',
@@ -456,10 +456,13 @@ describe('card network (review B9)', () => {
     expect(r.notes).toEqual(['Judged against Visa dispute rules.']);
   });
 
-  it('applies Visa rules when the network is unknown, and notes it', () => {
-    for (const d of [dispute('visa-13.1', 60, { network: 'unknown' }), dispute('visa-13.1', 60)]) {
+  it('applies Visa rules when the network is unknown, but never lets a fight through unconfirmed (review round 2)', () => {
+    for (const d of [dispute('visa-13.1', 60, { network: 'unknown' }), dispute('visa-13.1', 60, { network: undefined })]) {
       const r = evaluateDispute(d, strong);
-      expect(r.recommendation).toBe('fight');
+      expect(r.recommendation).toBe('investigate');
+      expect(r.canSubmit).toBe(false);
+      expect(r.blockers).toContain('Card network confirmed as Visa');
+      expect(r.why).toMatch(/Confirm it is Visa/);
       expect(r.notes?.[0]).toMatch(/network is unknown/i);
     }
   });
@@ -470,5 +473,13 @@ describe('wording (review B13, D-08)', () => {
     const r = evaluateDispute(dispute('visa-13.3', 249), [ev('refund', 'approved-not-completed', 'REF-231')]);
     expect(r.why).not.toMatch(/likely|lose|lost/i);
     for (const reason of Object.values(REASONS)) for (const req of reason.requirements) expect(req.rule).not.toMatch(/likely/i);
+  });
+});
+
+describe('cancelled subscription (Visa 13.2) with no cancellation on record', () => {
+  it('does not fight on the absence of a record (review round 2)', () => {
+    const r = evaluateDispute(dispute('visa-13.2', 30), [ev('cancellation', 'none-recorded', 'orders/O-1')]);
+    expect(r.recommendation).not.toBe('fight');
+    expect(r.canSubmit).toBe(false);
   });
 });
