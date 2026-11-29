@@ -46,3 +46,13 @@ export async function requireProjectPermissions(projectKey: string, permissions:
   const missing = permissions.filter((p) => !body.permissions?.[p]?.havePermission);
   if (missing.length > 0) throw new NotAllowedError(`You need permission to ${what} in ${projectKey}.`);
 }
+
+/** True when the calling user can browse the project, as Jira decides. Never throws. */
+export async function canBrowseProject(projectKey: string): Promise<boolean> {
+  try {
+    await requireProjectPermissions(projectKey, ['BROWSE_PROJECTS'], 'see disputes');
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -85,10 +85,15 @@ modules:
       conversationStarters:
         - Should we fight or accept this dispute?
         - Argue the cardholder's side of this dispute
-        - What evidence is still missing?
+        - Which disputes are due this week and weak?
+        - Why are we losing disputes?
       actions:
         - get-dispute-context
         - evaluate-rubric
+        - get-case-against
+        - find-related-disputes
+        - queue-summary
+        - why-we-lose
 
   action:
     - key: get-dispute-context
@@ -96,7 +101,7 @@ modules:
       function: get-context-fn
       actionVerb: GET
       description: Returns a dispute's reason, amount, respond-by date and every
-        evidence item (exhibit letter, Fact or Inference, source and timestamp)
+        evidence item (exhibit letter, Record or Inference, source and timestamp)
         for a Jira work item key.
       inputs:
         issueKey:
@@ -120,12 +125,82 @@ modules:
           description: The Jira key of the dispute, for example DSP-12. Defaults to the
             work item the user is viewing.
 
+    - key: get-case-against
+      name: Get the case against this dispute
+      function: case-against-fn
+      actionVerb: GET
+      description: Returns Exhibita's deterministic challenge for a dispute, the case
+        against the merchant (decisive, weakening and note findings) and the case
+        for, each item citing exhibits by letter and source.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira key of the dispute, for example DSP-12. Defaults to the
+            work item the user is viewing.
+    - key: find-related-disputes
+      name: Find disputes linked to the same incident
+      function: related-fn
+      actionVerb: GET
+      description: Returns the incident and deploy explicitly linked to a dispute,
+        the other disputes linked to the same incident, and the blast radius
+        (cost so far, customers affected who have not disputed). Never groups by
+        timing alone.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira key of the dispute, for example DSP-12. Defaults to the
+            work item the user is viewing.
+    - key: queue-summary
+      name: Summarize the dispute queue
+      function: queue-fn
+      actionVerb: GET
+      description: Returns open disputes the user can see, soonest deadline first,
+        with each recommendation and evidence coverage label and the money at
+        stake. Can filter by days until the deadline, recommendation, or weak
+        coverage.
+      inputs:
+        dueWithinDays:
+          title: Due within days
+          type: integer
+          required: false
+          description: Only disputes due within this many days, for example 7 for this week.
+        recommendation:
+          title: Recommendation
+          type: string
+          required: false
+          description: Only disputes with this recommendation, one of fight, accept or investigate.
+        weakOnly:
+          title: Weak only
+          type: boolean
+          required: false
+          description: Only disputes whose evidence coverage is Weak or Insufficient evidence.
+    - key: why-we-lose
+      name: Explain why disputes are lost
+      function: losses-fn
+      actionVerb: GET
+      description: Returns the most common reasons fought disputes were lost, from
+        closed disputes in the payment records, as counts. Never a prediction.
+      inputs:
+        topic:
+          title: Topic
+          type: string
+          required: false
+          description: Optional. Not used; the tool always summarizes all closed disputes.
+
   rovo:mcp:
     - key: exhibita-mcp
       name: Exhibita
       tools:
         - get-dispute-context
         - evaluate-rubric
+        - get-case-against
+        - find-related-disputes
+        - queue-summary
+        - why-we-lose
 
   sql:
     - key: main
@@ -151,6 +226,14 @@ modules:
       handler: index.getDisputeContext
     - key: evaluate-fn
       handler: index.evaluateRubric
+    - key: case-against-fn
+      handler: index.getCaseAgainst
+    - key: related-fn
+      handler: index.findRelatedDisputes
+    - key: queue-fn
+      handler: index.queueSummary
+    - key: losses-fn
+      handler: index.whyWeLoseDisputes
 
 resources:
   - key: panel

@@ -297,3 +297,26 @@ export async function fileCostBug(incidentKey: string, accountId: string): Promi
   await kvs.set(actionsKey(view.incidentId), actions);
   return { key };
 }
+
+/** The cluster a dispute belongs to, if an incident is explicitly linked to it and to others. */
+export async function clusterForIssue(issueKey: string): Promise<ClusterView | null> {
+  const { views } = await buildClusters();
+  return views.find((v) => v.cluster.disputes.some((d) => d.issueKey === issueKey)) ?? null;
+}
+
+/** Of these work items, the ones the asking user can see, as Jira itself decides. */
+export async function visibleToUser(keys: readonly string[]): Promise<Set<string>> {
+  const visible = new Set<string>();
+  for (let i = 0; i < keys.length; i += 50) {
+    const batch = keys.slice(i, i + 50);
+    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ jql: `key in (${batch.map(quote).join(', ')})`, fields: ['summary'], maxResults: 100 }),
+    });
+    if (!res.ok) continue;
+    for (const issue of ((await res.json()) as { issues: { key: string }[] }).issues) visible.add(issue.key);
+  }
+  return visible;
+}
+
