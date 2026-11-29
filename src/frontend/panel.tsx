@@ -13,7 +13,7 @@ import ForgeReconciler, {
   Text,
   Tooltip,
 } from '@forge/react';
-import { realtime } from '@forge/bridge';
+import { realtime, rovo } from '@forge/bridge';
 import { call } from './call';
 import type { Finding } from '../core/challenge/challenge';
 import { COPY_CHANGED_MESSAGE, UNTRUSTED_RECORD_MESSAGE } from '../core/record';
@@ -145,6 +145,15 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<string | null>(null);
+  // Rovo is optional: the chat buttons appear only where Rovo is enabled (spec 9, graceful degradation).
+  const [rovoOn, setRovoOn] = useState(false);
+
+  useEffect(() => {
+    rovo.isEnabled().then(setRovoOn).catch(() => setRovoOn(false));
+  }, []);
+
+  const askRovo = (prompt: string) =>
+    rovo.open({ type: 'forge', agentKey: 'exhibita-analyst', agentName: 'Exhibita Analyst', prompt }).catch((e: unknown) => setError(String(e)));
   const issueId = data?.state === 'ready' ? data.issueId : null;
 
   useEffect(() => {
@@ -271,6 +280,21 @@ function App() {
             {evaluation.blockers.length > 0 ? `Add: ${evaluation.blockers.join('; ')}` : `Resolve first: ${against.map((f) => f.title).join('; ') || verdict.why}`}
           </Text>
         </SectionMessage>
+      )}
+
+      {rovoOn && (
+        <Inline space="space.100" shouldWrap>
+          <Button
+            onClick={() =>
+              askRovo(`Argue the cardholder's side of ${data.issueKey} as their bank would, using the case against us, then say what we would need to rebut each point.`)
+            }
+          >
+            Ask Rovo to argue the cardholder's side
+          </Button>
+          <Button appearance="subtle" onClick={() => askRovo(`Explain Exhibita's recommendation for ${data.issueKey}, citing each exhibit.`)}>
+            Ask Rovo to explain this recommendation
+          </Button>
+        </Inline>
       )}
 
       {data.linkedIncident && (
