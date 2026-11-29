@@ -5,6 +5,7 @@ import { collectAndSave } from '../lib/collect';
 import { getConfig } from '../lib/config';
 import { evaluateIssue } from '../lib/evaluate-issue';
 import { getIssueId } from '../lib/jira';
+import { buildPackFor, packStillMatches, readPack } from '../lib/pack';
 import { loadRecord } from '../lib/records';
 
 type Ctx = { extension?: { issue?: { key?: string; id?: string | number } }; localId?: string };
@@ -42,6 +43,10 @@ async function view(issueKey: string, givenId?: string, pageUrl: string | null =
       loaded.record.evidence.find((e) => e.meta?.linkedIncident)?.meta?.linkedIncident ??
       null,
     pageUrl,
+    pack: await (async () => {
+      const p = issueId ? await readPack(issueId) : null;
+      return p ? { url: p.url, builtAt: p.builtAt, matches: packStillMatches(p, loaded.record) } : null;
+    })(),
   };
 }
 
@@ -63,6 +68,16 @@ resolver.define('collectAgain', async ({ context }) => {
   if (!loaded.record) return view(key, id, pageUrlOf(context));
   await collectAndSave({ id, key }, loaded.record, (await getConfig()).projectKey);
   return view(key, id, pageUrlOf(context));
+});
+
+/** Build the defense pack: a confirmed button, only offered when the verdict allows submission. */
+resolver.define('buildPack', async ({ context }) => {
+  const { key, id: givenId } = issueOf(context);
+  if (!key) return { state: 'no-issue' as const };
+  const id = givenId ?? (await getIssueId(key));
+  if (!id) return { state: 'not-a-dispute' as const, issueKey: key };
+  const result = await buildPackFor({ id, key }, (context as { accountId?: string }).accountId ?? 'unknown');
+  return { result, view: await view(key, id, pageUrlOf(context)) };
 });
 
 export const panelHandler = resolver.getDefinitions();

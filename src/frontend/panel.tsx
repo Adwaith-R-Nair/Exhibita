@@ -44,6 +44,7 @@ type PanelState =
       verdict: Verdict;
       linkedIncident: string | null;
       pageUrl: string | null;
+      pack: { url: string | null; builtAt: string; matches: boolean } | null;
     };
 
 const VERDICT = {
@@ -147,6 +148,23 @@ function App() {
   const [stage, setStage] = useState<string | null>(null);
   // Rovo is optional: the chat buttons appear only where Rovo is enabled (spec 9, graceful degradation).
   const [rovoOn, setRovoOn] = useState(false);
+  const [confirmPack, setConfirmPack] = useState(false);
+  const [packNote, setPackNote] = useState<string | null>(null);
+
+  const buildPack = async () => {
+    setConfirmPack(false);
+    setBusy(true);
+    setPackNote(null);
+    try {
+      const r = await call<{ result: { ok: boolean; reason?: string }; view: PanelState }>('buildPack');
+      setData(r.view);
+      if (!r.result.ok) setPackNote(r.result.reason ?? 'The pack could not be built.');
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     rovo.isEnabled().then(setRovoOn).catch(() => setRovoOn(false));
@@ -279,6 +297,43 @@ function App() {
           <Text>
             {evaluation.blockers.length > 0 ? `Add: ${evaluation.blockers.join('; ')}` : `Resolve first: ${against.map((f) => f.title).join('; ') || verdict.why}`}
           </Text>
+        </SectionMessage>
+      )}
+
+      {data.pack && (
+        <SectionMessage appearance={data.pack.matches ? 'success' : 'warning'} title={data.pack.matches ? 'Defense pack ready' : 'Evidence changed since the defense pack'}>
+          <Text>
+            {data.pack.url ? <Link href={data.pack.url}>Open the defense pack</Link> : 'Defense pack'} built {data.pack.builtAt.slice(0, 16).replace('T', ' ')} UTC.{' '}
+            {data.pack.matches
+              ? 'Its fingerprint still matches the evidence.'
+              : 'Its fingerprint no longer matches the evidence, so it may be out of date. Build a new one before submitting.'}
+          </Text>
+        </SectionMessage>
+      )}
+      {verdict.canSubmit && (!data.pack || !data.pack.matches) && (
+        <Box>
+          {confirmPack ? (
+            <SectionMessage appearance="information" title="Build the defense pack?">
+              <Text>Creates a Confluence page with every exhibit numbered and sourced and a fingerprint of the evidence, links it on this work item, and adds a comment.</Text>
+              <Inline space="space.100">
+                <Button appearance="primary" onClick={buildPack}>
+                  Build it
+                </Button>
+                <Button appearance="subtle" onClick={() => setConfirmPack(false)}>
+                  Cancel
+                </Button>
+              </Inline>
+            </SectionMessage>
+          ) : (
+            <Button appearance="primary" isDisabled={busy} onClick={() => setConfirmPack(true)}>
+              Build the defense pack
+            </Button>
+          )}
+        </Box>
+      )}
+      {packNote && (
+        <SectionMessage appearance="warning">
+          <Text>{packNote}</Text>
         </SectionMessage>
       )}
 
