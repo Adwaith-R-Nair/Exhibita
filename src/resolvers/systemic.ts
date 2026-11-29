@@ -9,7 +9,7 @@ import { totalsByCurrency } from '../core/cluster/cluster';
 import { formatMoney } from '../core/cluster/plan';
 import { summarizeQueue } from '../core/queue';
 import { loadOpenQueue } from '../lib/queue';
-import { acceptClusterStep, fileCostBug, queueClusterRefunds, systemicView } from '../lib/systemic';
+import { acceptClusterStep, fileCostBug, queueClusterRefunds, systemicView, visibleToUser } from '../lib/systemic';
 
 const resolver = createResolver();
 
@@ -29,7 +29,20 @@ async function requireDisputeWork(): Promise<string> {
 resolver.define('getView', async () => {
   const { projectKey } = await getConfig();
   await requireProjectPermissions(projectKey, ['BROWSE_PROJECTS'], 'see disputes');
-  return systemicView();
+  const view = await systemicView();
+  // The clusters are built as the app; list only the disputes, incidents and deploys this user can see.
+  const keys = view.clusters.flatMap((c) => [...c.disputes.map((d) => d.issueKey), c.cluster.incidentKey, ...(c.cluster.deployKey ? [c.cluster.deployKey] : [])]);
+  const visible = await visibleToUser([...new Set(keys)]);
+  return {
+    ...view,
+    clusters: view.clusters.map((c) => ({
+      ...c,
+      disputes: c.disputes.filter((d) => visible.has(d.issueKey)),
+      hiddenFromYou: c.disputes.filter((d) => !visible.has(d.issueKey)).length,
+      incidentTitle: visible.has(c.cluster.incidentKey) ? c.incidentTitle : null,
+      deployTitle: c.cluster.deployKey && visible.has(c.cluster.deployKey) ? c.deployTitle : null,
+    })),
+  };
 });
 
 /** The command center's queue: open disputes the user can see, soonest deadline first. */

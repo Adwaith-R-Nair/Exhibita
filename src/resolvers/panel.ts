@@ -7,6 +7,7 @@ import { getConfig } from '../lib/config';
 import { evaluateIssue } from '../lib/evaluate-issue';
 import { getIssueId } from '../lib/jira';
 import { buildPackFor, packStillMatches, readPack } from '../lib/pack';
+import { NotAllowedError, userCanBrowse } from '../lib/permissions';
 import { loadRecord } from '../lib/records';
 
 type Ctx = { extension?: { issue?: { key?: string; id?: string | number } }; localId?: string };
@@ -50,9 +51,18 @@ async function view(issueKey: string, givenId?: string, pageUrl: string | null =
 
 const resolver = createResolver();
 
+/**
+ * The panel's context names the work item Jira rendered it on, but module visibility is not authorisation:
+ * every call checks the user can see the work item before the app reads its record (review round 2).
+ */
+async function requireBrowse(issueKey: string): Promise<void> {
+  if (!(await userCanBrowse(issueKey))) throw new NotAllowedError(`You cannot see ${issueKey}.`);
+}
+
 resolver.define('getEvaluation', async ({ context }) => {
   const { key, id } = issueOf(context);
   if (!key) return { state: 'no-issue' as const };
+  await requireBrowse(key);
   return view(key, id, pageUrlOf(context));
 });
 
@@ -60,6 +70,7 @@ resolver.define('getEvaluation', async ({ context }) => {
 resolver.define('collectAgain', async ({ context }) => {
   const { key, id: givenId } = issueOf(context);
   if (!key) return { state: 'no-issue' as const };
+  await requireBrowse(key);
   const id = givenId ?? (await getIssueId(key));
   if (!id) return { state: 'not-a-dispute' as const, issueKey: key };
   const loaded = await loadRecord(key, id);
@@ -72,6 +83,7 @@ resolver.define('collectAgain', async ({ context }) => {
 resolver.define('buildPack', async ({ context }) => {
   const { key, id: givenId } = issueOf(context);
   if (!key) return { state: 'no-issue' as const };
+  await requireBrowse(key);
   const id = givenId ?? (await getIssueId(key));
   if (!id) return { state: 'not-a-dispute' as const, issueKey: key };
   const result = await buildPackFor({ id, key }, (context as { accountId?: string }).accountId ?? 'unknown');

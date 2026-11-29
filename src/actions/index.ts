@@ -2,6 +2,7 @@
 
 import { COPY_CHANGED_MESSAGE, evaluateIssue, UNTRUSTED_RECORD_MESSAGE, type IssueEvaluation } from '../lib/evaluate-issue';
 import { formatMoney } from '../core/cluster/plan';
+import { plainAmount } from '../core/money';
 import { whyWeLose } from '../core/insights';
 import { summarizeQueue } from '../core/queue';
 import type { Recommendation } from '../core/types';
@@ -50,7 +51,7 @@ export async function getDisputeContext(payload: ActionPayload) {
   return {
     issueKey,
     ...recordNote(loaded),
-    dispute: { ...dispute, amount: `${(dispute.amount / 100).toFixed(2)} ${dispute.currency}` },
+    dispute: { ...dispute, amount: plainAmount(dispute.amount, dispute.currency) },
     reason: { label: loaded.evaluation.reasonLabel, code: loaded.evaluation.reasonCode },
     evidence: evidence.map((e, i) => ({
       exhibit: letter(i),
@@ -134,11 +135,14 @@ export async function findRelatedDisputes(payload: ActionPayload) {
   const view = await clusterForIssue(issueKey);
   if (!view) return { issueKey, related: false, message: `No incident is explicitly linked to ${issueKey} and another dispute. Exhibita never groups disputes by timing alone.` };
   const visible = await visibleToUser(view.disputes.map((d) => d.issueKey));
+  // Titles are read as the app: show them only when the user can see the incident or deploy itself.
+  const linked = await visibleToUser([view.cluster.incidentKey, ...(view.cluster.deployKey ? [view.cluster.deployKey] : [])]);
+  const titleIfVisible = (key: string, title: string | null) => (linked.has(key) ? title : null);
   return {
     issueKey,
     related: true,
-    incident: { key: view.cluster.incidentKey, title: view.incidentTitle },
-    causedBy: view.cluster.deployKey ? { key: view.cluster.deployKey, title: view.deployTitle } : null,
+    incident: { key: view.cluster.incidentKey, title: titleIfVisible(view.cluster.incidentKey, view.incidentTitle) },
+    causedBy: view.cluster.deployKey ? { key: view.cluster.deployKey, title: titleIfVisible(view.cluster.deployKey, view.deployTitle) } : null,
     linkBasis: 'Explicit links: incident impact records and Jira "causes" links, never timing.',
     disputes: view.disputes.filter((d) => visible.has(d.issueKey)).map((d) => ({ issueKey: d.issueKey, amount: formatMoney({ amount: d.amount as never, currency: d.currency }), status: d.status })),
     hiddenFromYou: view.disputes.length - visible.size,
@@ -150,7 +154,12 @@ export async function findRelatedDisputes(payload: ActionPayload) {
       owedToThem: view.labels.owed,
       analystHours: view.blast.analystHoursSavedByBulkAccept,
     },
-    actionsTaken: view.actions,
+    // What was done and when, but not by whom: account ids stay out of agent and MCP answers.
+    actionsTaken: {
+      accepted: view.actions.accepted ? { at: view.actions.accepted.at, count: view.actions.accepted.count } : null,
+      refundsQueued: view.actions.refundsQueued ? { at: view.actions.refundsQueued.at, count: view.actions.refundsQueued.count, trackingKey: view.actions.refundsQueued.trackingKey } : null,
+      costBug: view.actions.costBug ? { at: view.actions.costBug.at, key: view.actions.costBug.key } : null,
+    },
     note: 'Accepting the cluster, queueing refunds and filing the cost bug are buttons on the Exhibita page, with confirmation. This tool only reads.',
   };
 }

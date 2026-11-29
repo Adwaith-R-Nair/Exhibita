@@ -126,9 +126,15 @@ resolver.define('runChecks', async ({ context }) => {
   return { results };
 });
 
-resolver.define('runValidation', async () => runValidationSuite());
+resolver.define('runValidation', async () => {
+  await requireSiteAdmin();
+  return runValidationSuite();
+});
 
-resolver.define('seedStatus', async () => seedProgress());
+resolver.define('seedStatus', async () => {
+  await requireSiteAdmin();
+  return seedProgress();
+});
 
 resolver.define('seedStart', async ({ context }) => {
   await requireSiteAdmin();
