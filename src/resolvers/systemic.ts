@@ -4,6 +4,10 @@ import Resolver from '@forge/resolver';
 import { getConfig } from '../lib/config';
 import { requireProjectPermissions } from '../lib/permissions';
 import { audit } from '../lib/sql';
+import { totalsByCurrency } from '../core/cluster/cluster';
+import { formatMoney } from '../core/cluster/plan';
+import { summarizeQueue } from '../core/queue';
+import { loadOpenQueue } from '../lib/queue';
 import { acceptClusterStep, fileCostBug, queueClusterRefunds, systemicView } from '../lib/systemic';
 
 const resolver = new Resolver();
@@ -25,6 +29,21 @@ resolver.define('getView', async () => {
   const { projectKey } = await getConfig();
   await requireProjectPermissions(projectKey, ['BROWSE_PROJECTS'], 'see disputes');
   return systemicView();
+});
+
+/** The command center's queue: open disputes the user can see, soonest deadline first. */
+resolver.define('getQueue', async () => {
+  const { projectKey } = await getConfig();
+  await requireProjectPermissions(projectKey, ['BROWSE_PROJECTS'], 'see disputes');
+  const all = summarizeQueue(await loadOpenQueue(), {}, new Date().toISOString());
+  const week = all.items.filter((i) => i.daysLeft !== null && i.daysLeft <= 7);
+  return {
+    counts: all.counts,
+    atStake: formatMoney(all.atStake),
+    dueThisWeek: week.length,
+    dueThisWeekAtStake: formatMoney(totalsByCurrency(week)),
+    items: all.items.slice(0, 15).map((i) => ({ ...i, amountLabel: formatMoney({ amount: i.amount, currency: i.currency }) })),
+  };
 });
 
 resolver.define('acceptStep', async ({ payload, context }) => {

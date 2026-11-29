@@ -45,7 +45,12 @@ export async function loadOpenQueue(max = 200): Promise<QueueItem[]> {
           currency: e.record.dispute.currency,
           recommendation: e.verdict.recommendation,
           coverage: e.evaluation.coverage.label,
-          reasonLabel: e.evaluation.reasonLabel,
+          // Unsupported networks have no Visa reason label; say why instead of leaving it blank.
+          reasonLabel:
+            e.evaluation.reasonLabel ??
+            (e.record.dispute.network && !['visa', 'unknown'].includes(e.record.dispute.network)
+              ? `${e.record.dispute.network.charAt(0).toUpperCase()}${e.record.dispute.network.slice(1)} dispute (not supported yet)`
+              : e.record.dispute.processorReason),
           canSubmit: e.verdict.canSubmit,
         };
       }),

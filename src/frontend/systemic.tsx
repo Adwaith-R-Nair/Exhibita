@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Box, Button, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Text } from '@forge/react';
+import ForgeReconciler, { Box, Button, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text } from '@forge/react';
 import { call } from './call';
 
 interface ClusterView {
@@ -172,9 +172,133 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
   );
 }
 
+interface QueueView {
+  counts: { total: number; fight: number; accept: number; investigate: number; readyToSubmit: number; overdue: number };
+  atStake: string;
+  dueThisWeek: number;
+  dueThisWeekAtStake: string;
+  items: { issueKey: string; dueDate: string | null; daysLeft: number | null; overdue: boolean; amountLabel: string; reasonLabel: string | null; recommendation: 'fight' | 'accept' | 'investigate'; coverage: string; canSubmit: boolean }[];
+}
+
+const VERDICT = {
+  fight: { text: 'Fight', appearance: 'success' },
+  accept: { text: 'Accept', appearance: 'removed' },
+  investigate: { text: 'Investigate', appearance: 'moved' },
+} as const;
+
+function CommandCenter({ view, onOpenIncidents }: { view: View | null; onOpenIncidents: () => void }) {
+  const [queue, setQueue] = useState<QueueView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    call<QueueView>('getQueue').then(setQueue).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
+  if (error) {
+    return (
+      <SectionMessage appearance="error" title="The queue couldn't load">
+        <Text>{error}</Text>
+      </SectionMessage>
+    );
+  }
+  if (!queue) return <Spinner label="Reading the dispute queue" />;
+  const top = view?.clusters[0];
+  const head = {
+    cells: ['Dispute', 'Due', 'Amount', 'Reason', 'Exhibita says', 'Evidence'].map((h) => ({ key: h, content: h })),
+  };
+  const rows = queue.items.map((i) => ({
+    key: i.issueKey,
+    cells: [
+      { key: 'k', content: <Link href={`/browse/${i.issueKey}`}>{i.issueKey}</Link> },
+      {
+        key: 'd',
+        content: (
+          <Text color={i.overdue ? 'color.text.danger' : i.daysLeft !== null && i.daysLeft <= 3 ? 'color.text.warning' : 'color.text'}>
+            {i.dueDate ? `${i.dueDate.slice(0, 10)} (${i.overdue ? `${-i.daysLeft!} days overdue` : `${i.daysLeft} days`})` : 'No date'}
+          </Text>
+        ),
+      },
+      { key: 'a', content: i.amountLabel },
+      { key: 'r', content: i.reasonLabel ?? '' },
+      { key: 'v', content: <Lozenge appearance={VERDICT[i.recommendation].appearance}>{VERDICT[i.recommendation].text}</Lozenge> },
+      {
+        key: 'c',
+        // For Accept the checklist score is beside the point: the customer is right on something decisive.
+        content:
+          i.recommendation === 'accept'
+            ? 'Customer is right on a key point'
+            : i.coverage === 'Not assessed'
+              ? 'Review by hand'
+              : i.recommendation === 'investigate' && i.coverage === 'Strong'
+                ? 'Strong, but the challenge found a problem'
+                : `${i.coverage}${i.canSubmit ? ', ready to submit' : ''}`,
+      },
+    ],
+  }));
+  return (
+    <Stack space="space.300">
+      <Inline space="space.400" shouldWrap>
+        <Stat value={`${queue.counts.total} open`} label={`${queue.atStake} at stake`} />
+        <Stat value={`${queue.dueThisWeek} due this week`} label={`${queue.dueThisWeekAtStake} at stake`} />
+        <Stat value={`${queue.counts.overdue} overdue`} label="past the respond-by date" />
+        <Stat value={`${queue.counts.readyToSubmit} ready to submit`} label={`${queue.counts.fight} to fight, ${queue.counts.accept} to accept, ${queue.counts.investigate} to investigate`} />
+      </Inline>
+
+      {top && (
+        <SectionMessage appearance="warning" title={`Biggest systemic cause: ${top.cluster.incidentKey}${top.incidentTitle ? `, ${top.incidentTitle}` : ''}`}>
+          <Text>
+            {`${top.blast.disputesSoFar} disputes (${top.labels.cost} with fees) and ${top.blast.customersNotYetDisputed} customers not yet disputed (${top.labels.owed} owed) trace to it.`}
+          </Text>
+          <Box>
+            <Button appearance="subtle" onClick={onOpenIncidents}>
+              See the incident and act on it
+            </Button>
+          </Box>
+        </SectionMessage>
+      )}
+
+      <Stack space="space.100">
+        <Heading size="medium">Next deadlines</Heading>
+        <DynamicTable head={head} rows={rows} emptyView={<Text>No open disputes.</Text>} />
+        {queue.counts.total > queue.items.length && <Text color="color.text.subtle">{`Showing the ${queue.items.length} soonest of ${queue.counts.total}.`}</Text>}
+      </Stack>
+
+      {view && view.insights.length > 0 && (
+        <Stack space="space.100">
+          <Heading size="medium">Why we lose disputes</Heading>
+          <Text color="color.text.subtle">From closed disputes in the payment records. Counts only, never a prediction.</Text>
+          {view.insights.map((i) => (
+            <Text key={i.sentence}>{i.sentence}</Text>
+          ))}
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+function Incidents({ view, onChanged }: { view: View; onChanged: () => Promise<void> }) {
+  return (
+    <Stack space="space.400">
+      <Text>
+        Disputes grouped under the incident an explicit link says caused them, with the customers the same incident affected who have not disputed
+        yet. Nothing here is grouped by timing alone.
+      </Text>
+      {view.clusters.length === 0 ? (
+        <SectionMessage appearance="information" title="No incident clusters">
+          <Text>No two disputes are linked to the same incident. Clusters appear here when they are.</Text>
+        </SectionMessage>
+      ) : (
+        view.clusters.map((c) => <ClusterCard key={c.cluster.incidentKey} view={c} onChanged={onChanged} />)
+      )}
+      <Text color="color.text.subtlest">
+        {`Assumptions: a dispute fee of ${view.assumptions.disputeFee} per your processor agreement, and ${view.assumptions.analystMinutesPerDispute} minutes of analyst time per dispute worked by hand.`}
+      </Text>
+    </Stack>
+  );
+}
+
 function App() {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState(0);
   const load = async () => {
     try {
       setView(await call<View>('getView'));
@@ -193,40 +317,22 @@ function App() {
       </SectionMessage>
     );
   }
-  if (!view) return <Spinner label="Tracing disputes to their causes" />;
 
   return (
-    <Stack space="space.400">
-      <Stack space="space.100">
-        <Heading size="large">Incidents behind your disputes</Heading>
-        <Text>
-          Disputes grouped under the incident an explicit link says caused them, with the customers the same incident affected who have not
-          disputed yet. Nothing here is grouped by timing alone.
-        </Text>
-      </Stack>
-
-      {view.clusters.length === 0 ? (
-        <SectionMessage appearance="information" title="No incident clusters">
-          <Text>No two disputes are linked to the same incident. Clusters appear here when they are.</Text>
-        </SectionMessage>
-      ) : (
-        view.clusters.map((c) => <ClusterCard key={c.cluster.incidentKey} view={c} onChanged={load} />)
-      )}
-
-      {view.insights.length > 0 && (
-        <Stack space="space.100">
-          <Heading size="medium">Why we lose disputes</Heading>
-          <Text color="color.text.subtle">From closed disputes in the payment records. Counts only, never a prediction.</Text>
-          {view.insights.map((i) => (
-            <Text key={i.sentence}>{i.sentence}</Text>
-          ))}
-        </Stack>
-      )}
-
-      <Text color="color.text.subtlest">
-        {`Assumptions: a dispute fee of ${view.assumptions.disputeFee} per your processor agreement, and ${view.assumptions.analystMinutesPerDispute} minutes of analyst time per dispute worked by hand.`}
-      </Text>
-    </Stack>
+    <Tabs id="exhibita-tabs" selected={tab} onChange={(i: number) => setTab(i)}>
+      <TabList>
+        <Tab>Command center</Tab>
+        <Tab>Incidents</Tab>
+      </TabList>
+      <TabPanel>
+        <Box xcss={{ paddingBlock: 'space.200' }}>
+          <CommandCenter view={view} onOpenIncidents={() => setTab(1)} />
+        </Box>
+      </TabPanel>
+      <TabPanel>
+        <Box xcss={{ paddingBlock: 'space.200' }}>{view ? <Incidents view={view} onChanged={load} /> : <Spinner label="Tracing disputes to their causes" />}</Box>
+      </TabPanel>
+    </Tabs>
   );
 }
 
