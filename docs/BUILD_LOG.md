@@ -67,6 +67,27 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## M4, part 1: Rovo in chat, in Automation and in the panel (29 Nov 2026)
+
+### Blocked, and how it was cleared
+- **The free Cloud developer site has no Rovo.** There was no chat button, and "Rovo" in Home redirected to the marketing page. Other Codegeist entrants reported the same; an Atlassian reply in the developer community says "The Cloud developer site does not include Rovo" and recommends a Forge demo site. With the owner's approval a demo site was provisioned (`forge site provision`): enterprise Jira, Confluence, JSM and Rovo for 90 days, until 27 Feb 2027. Exhibita was installed with `forge install --demo-site` for Jira and Confluence.
+
+### Broke, and how it was found
+- **Status names already in use** (found on the demo site, which has realistic data): setup failed with "Status name 'Accepted' already in use", because the site's own Accepted status was not a done status. Setup now reuses a status only when its meaning matches, and otherwise uses a clearly named variant such as "Accepted (dispute)" (`108ed41`). A judge's site could have hit this.
+- A `forge deploy` timed out once on the Forge side; the retry deployed.
+
+### Built
+- Four more read-only agent tools (`3b1f8c9`): queue summary ("due this week and weak"), related disputes and blast radius, the case against, and why we lose disputes. Lists come from searches run as the asking user; the prompt treats customer text as quoted data, never instructions.
+- "Ask Rovo to argue the cardholder's side" and "explain this recommendation" buttons in the panel, shown only where Rovo is on.
+
+### Verified live (demo site)
+- **S6:** Exhibita Analyst appears in Rovo chat and, asked "Should we fight or accept this dispute?", answered Accept with Exhibits C, D and E cited, labelled the complaint as an inference and gave no win percentage.
+- **S7:** an Automation flow (work item created, then Use agent, then an internal comment) triaged a new signed live dispute (DSP-64, ORD-10039) within about a minute, with a cited note.
+- The queue tool found the one dispute due within a week with weak coverage; the related-disputes tool reported 39 disputes and 211 customers not yet disputed, one more and one fewer than before, because the live dispute had moved that customer into the cluster.
+- The panel button opened the agent, which argued the cardholder's case from the challenge's findings with exhibits.
+
+---
+
 ## M3: the systemic view (27 Nov 2026)
 
 ### Built
