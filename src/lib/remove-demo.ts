@@ -41,10 +41,14 @@ export async function removeDemoStep(): Promise<RemoveProgress> {
   if (!state.disputesKey) return removeLegacyStep(state);
   const disputesKey = state.disputesKey;
   const world = generateWorld({ seed: state.seed, now: state.now });
-  const demoIds = world.disputes.flatMap((d) => {
-    const n = normalizeDisputeEvent(d.payload);
-    return n.ok ? [n.dispute.externalId] : [];
-  });
+  const demoIds = [
+    ...world.disputes.flatMap((d) => {
+      const n = normalizeDisputeEvent(d.payload);
+      return n.ok ? [n.dispute.externalId] : [];
+    }),
+    // Test disputes sent from the setup page are part of the demo too.
+    ...(state.testDisputes ?? []),
+  ];
   const demoIdSet = new Set(demoIds);
 
   // 1. Demo disputes in a disputes project that existed before setup are deleted one by one, found

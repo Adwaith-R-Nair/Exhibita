@@ -76,6 +76,8 @@ export interface SeedState {
   lockedUntil: number | null;
   startedAt: string;
   finishedAt: string | null;
+  /** Test disputes sent from the setup page, so "Remove demo data" removes them too. */
+  testDisputes?: string[];
 }
 
 export interface SeedContext {
@@ -500,6 +502,14 @@ const progress = (state: SeedState | null, message = ''): SeedProgress => ({
 
 export async function getSeedState(): Promise<SeedState | null> {
   return (await kvs.get<SeedState>(STATE_KEY)) ?? null;
+}
+
+/** Remember a test dispute sent from the setup page as part of the demo. */
+export async function recordTestDispute(externalId: string): Promise<void> {
+  const state = await getSeedState();
+  if (!state) return;
+  state.testDisputes = [...(state.testDisputes ?? []), externalId];
+  await kvs.set(STATE_KEY, state);
 }
 
 export async function seedProgress(): Promise<SeedProgress> {

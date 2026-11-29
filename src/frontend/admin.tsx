@@ -5,6 +5,7 @@ import ForgeReconciler, {
   Code,
   Heading,
   Inline,
+  Link,
   Lozenge,
   ProgressBar,
   SectionMessage,
@@ -59,7 +60,7 @@ function DemoData() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    call<SeedProgress>('seedStatus').then(setProgress).catch((e: unknown) => setError(String(e)));
+    call<SeedProgress>('seedStatus').then(setProgress).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
   const go = async () => {
@@ -205,9 +206,87 @@ function DemoData() {
   );
 }
 
+interface SentTestDispute {
+  externalId: string;
+  orderId: string;
+  amount: number;
+  currency: string;
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Sends a signed test dispute through the real webhook code and follows it to its work item. */
+function TestDispute() {
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<SentTestDispute | null>(null);
+  const [issueKey, setIssueKey] = useState<string | null>(null);
+  const [waitedOut, setWaitedOut] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    setSent(null);
+    setIssueKey(null);
+    setWaitedOut(false);
+    try {
+      const s = await call<SentTestDispute>('sendTestDispute');
+      setSent(s);
+      for (let i = 0; i < 20; i += 1) {
+        await pause(3000);
+        const status = await call<{ issueKey: string | null }>('testDisputeStatus', { externalId: s.externalId });
+        if (status.issueKey) {
+          setIssueKey(status.issueKey);
+          return;
+        }
+      }
+      setWaitedOut(true);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Stack space="space.100">
+      <Heading size="medium">Try a live dispute</Heading>
+      <Text>
+        Sends a new Visa "credit not processed" dispute for a demo customer whose refund an incident stopped. It is signed with this site's webhook secret and goes through the same code
+        as a processor's webhook: signature check, validation, the queue, a new work item, evidence collection and any Automation rule. It runs inside Exhibita, so nothing leaves Atlassian.
+      </Text>
+      <Box>
+        <Button appearance="primary" isDisabled={busy} onClick={send}>
+          {busy ? (sent ? 'Waiting for the work item…' : 'Sending…') : 'Send a test dispute'}
+        </Button>
+      </Box>
+      {busy && <Spinner label="Sending a test dispute" />}
+      {sent && (
+        <Text>{`Sent ${sent.externalId} for order ${sent.orderId}. The webhook verified the signature and queued it.`}</Text>
+      )}
+      {issueKey && (
+        <SectionMessage appearance="success" title={`Created ${issueKey}`}>
+          <Text>
+            <Link href={`/browse/${issueKey}`}>{`Open ${issueKey}`}</Link>
+            {' and its Exhibita evidence panel to see what Exhibita found. This customer was hit by the same incident as the cluster on the Exhibita page, so the dispute traces to it. If you added the Automation rule in the quick start, Exhibita Analyst posts a cited internal note within a minute.'}
+          </Text>
+        </SectionMessage>
+      )}
+      {waitedOut && <Text>The work item is taking longer than usual. Look in the disputes project in a minute.</Text>}
+      {error && (
+        <SectionMessage appearance="error" title="The test dispute was not sent">
+          <Text>{error}</Text>
+        </SectionMessage>
+      )}
+    </Stack>
+  );
+}
+
 function ValidationSuite() {
   const [report, setReport] = useState<ValidationReport | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   return (
     <Stack space="space.100">
       <Heading size="medium">Validation suite</Heading>
@@ -217,8 +296,11 @@ function ValidationSuite() {
           isDisabled={busy}
           onClick={async () => {
             setBusy(true);
+            setError(null);
             try {
               setReport(await call<ValidationReport>('runValidation'));
+            } catch (e) {
+              setError(messageOf(e));
             } finally {
               setBusy(false);
             }
@@ -227,6 +309,11 @@ function ValidationSuite() {
           {busy ? 'Running…' : 'Run validation suite'}
         </Button>
       </Box>
+      {error && (
+        <SectionMessage appearance="error" title="The validation suite did not run">
+          <Text>{error}</Text>
+        </SectionMessage>
+      )}
       {report && (
         <Stack space="space.075">
           <Text weight="bold">
@@ -262,7 +349,7 @@ function App() {
         setSetup(s);
         setProjectKey(s.config.projectKey);
       })
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     const sub = realtime.subscribeGlobal(SPIKE_CHANNEL, () => setRealtimeSeen(true));
     return () => {
       void sub.then((s) => s.unsubscribe());
@@ -294,7 +381,14 @@ function App() {
 
       <DemoData />
 
+      <TestDispute />
+
       <ValidationSuite />
+
+      <Stack space="space.050">
+        <Heading size="large">Using real disputes</Heading>
+        <Text>Not needed for the demo. Point a Stripe-compatible processor at the webhook below and choose the project disputes are created in.</Text>
+      </Stack>
 
       <Stack space="space.100">
         <Heading size="medium">Disputes project</Heading>

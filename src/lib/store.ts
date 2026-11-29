@@ -347,6 +347,34 @@ export async function releaseAction(claimKey: string): Promise<void> {
   await execSql('DELETE FROM action_claims WHERE claim_key = ?', claimKey);
 }
 
+/**
+ * An order for the setup page's test dispute: one an incident stopped a refund on, whose customer has not
+ * disputed yet. A dispute on it is what the incidents page predicts, so the judge sees it land in the
+ * cluster with Accept as the recommendation.
+ */
+export async function testDisputeCandidate(): Promise<{ orderId: string; customerId: string; purchasedAt: string; chargeId: string; amount: number; currency: string } | null> {
+  const [row] = await query(
+    `SELECT o.id AS order_id, o.customer_id, o.purchased_at, c.id AS charge_id, c.amount, c.currency
+     FROM incident_impacts i
+     JOIN refunds r ON r.id = i.refund_id
+     JOIN orders o ON o.id = r.order_id
+     JOIN charges c ON c.id = r.charge_id
+     WHERE r.status <> 'declined' AND c.amount_refunded < r.amount
+       AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.order_id = o.id)
+     ORDER BY o.id
+     LIMIT 1`,
+  );
+  if (!row) return null;
+  return {
+    orderId: String(row.order_id),
+    customerId: String(row.customer_id),
+    purchasedAt: fromSqlTime(row.purchased_at) ?? new Date().toISOString(),
+    chargeId: String(row.charge_id),
+    amount: Number(row.amount),
+    currency: String(row.currency),
+  };
+}
+
 /** Orders with a dispute in the ledger, whatever cluster, if any, it is in. */
 export async function disputedOrderIds(): Promise<Set<string>> {
   const rows = await query('SELECT DISTINCT order_id FROM disputes WHERE order_id IS NOT NULL');

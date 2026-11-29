@@ -6,13 +6,18 @@ import { publishGlobal } from '@forge/realtime';
 import { createResolver } from '../lib/resolver';
 import { explainConfluenceFailure } from '../core/setup/confluence-access';
 import { isProjectNameTaken, projectNameCandidates } from '../core/setup/project-names';
-import { getConfig, rotateWebhookSecret, saveConfig, type AppConfig } from '../lib/config';
+import { getConfig, getWebhookSecret, rotateWebhookSecret, saveConfig, type AppConfig } from '../lib/config';
+import type { WebTriggerRequest } from '@forge/api';
+import { signPayload } from '../core/intake/signature';
+import { buildTestDisputeEvent } from '../core/intake/test-event';
+import { handleIntake } from '../intake/webtrigger';
+import { getDisputeClaim, pendingAge, testDisputeCandidate } from '../lib/store';
 import { createServiceProject, ensureProjectRoles, findProject, JiraError } from '../lib/jira';
 import { runValidationSuite } from '../core/validation/suite';
 import { checkDemo } from '../lib/demo-check';
 import { removeDemoStep } from '../lib/remove-demo';
 import { requireSiteAdmin } from '../lib/permissions';
-import { runSeedStep, seedProgress, startSeed } from '../lib/seed';
+import { getSeedState, recordTestDispute, runSeedStep, seedProgress, startSeed } from '../lib/seed';
 import { reportPersonalData } from '../lib/privacy';
 import { audit, recentAudit, runMigrations } from '../lib/sql';
 
@@ -129,6 +134,40 @@ resolver.define('runChecks', async ({ context }) => {
 resolver.define('runValidation', async () => {
   await requireSiteAdmin();
   return runValidationSuite();
+});
+
+/**
+ * Send a test dispute through the real webhook code: a synthetic event for a demo order, signed with this
+ * site's webhook secret and handed to the same handler a processor's request reaches. It runs inside the
+ * app, not over the network, so nothing leaves Atlassian (Runs on Atlassian). What follows is the real
+ * path: signature check, validation, queue, work item, evidence collection, and any Automation rule.
+ */
+resolver.define('sendTestDispute', async ({ context }) => {
+  await requireSiteAdmin();
+  const state = await getSeedState();
+  if (state?.status !== 'done') throw new Error('Set up demo data first: the test dispute is for one of its orders.');
+  const order = await testDisputeCandidate();
+  if (!order) throw new Error('Every demo order hit by an incident already has a dispute. Remove demo data and set it up again for a fresh one.');
+  const secret = (await getWebhookSecret()) ?? (await rotateWebhookSecret());
+  const now = Math.floor(Date.now() / 1000);
+  const { externalId, payload } = buildTestDisputeEvent(order, now, `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`);
+  const body = JSON.stringify(payload);
+  const request = { method: 'POST', headers: { 'x-exhibita-signature': [signPayload(body, secret, now)], 'content-type': ['application/json'] }, body } as unknown as WebTriggerRequest;
+  const { outputKey } = await handleIntake(request);
+  if (outputKey !== 'queued') throw new Error(`The webhook refused the test dispute (${outputKey}).`);
+  await recordTestDispute(externalId);
+  await audit(context.accountId ?? 'unknown', 'test-dispute', null, { externalId, orderId: order.orderId }).catch(() => undefined);
+  return { externalId, orderId: order.orderId, amount: order.amount, currency: order.currency };
+});
+
+/** The work item a test dispute became, once intake has created it. */
+resolver.define('testDisputeStatus', async ({ payload }) => {
+  await requireSiteAdmin();
+  const externalId = (payload as { externalId?: unknown } | undefined)?.externalId;
+  if (typeof externalId !== 'string' || !externalId.startsWith('dp_test_')) throw new Error('Unknown test dispute.');
+  const claim = await getDisputeClaim(externalId);
+  const issueKey = claim?.issueKey && pendingAge(claim.issueKey) === null ? claim.issueKey : null;
+  return { issueKey };
 });
 
 resolver.define('seedStatus', async () => {
