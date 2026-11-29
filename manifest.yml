@@ -9,6 +9,10 @@ modules:
       render: native
       title: Exhibita evidence
       icon: resource:icons;exhibit.svg
+      # Only on disputes: the Dispute work type, or any work item intake filed under another type (it
+      # carries the exhibita property). Visibility only; trust still comes from the stored record (D-11).
+      displayConditions:
+        jiraExpression: "issue.issueType.name == 'Dispute' || issue.properties['exhibita'] != null"
 
   jira:adminPage:
     - key: exhibita-admin
