@@ -67,6 +67,19 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## M4, part 3: Exhibita over MCP (29 Nov 2026)
+
+### Blocked, and how it was cleared
+- **An Atlassian bug blocked MCP for apps on both Jira and Confluence.** With "Expose tools to MCP-compatible apps" enabled (Atlassian Administration, Apps, Sites, the site, Connected apps, Exhibita, Details), the endpoint `https://mcp.atlassian.com/forge/<appId>` signed in fine but refused to list tools: "App ... is not allowed to expose its tools over the external MCP endpoint on this site. An admin must enable external MCP access for this app." Another developer reported the same on 3 Nov and Atlassian staff confirmed it as unintended on 4 Nov, with a fix rolling out.
+- **Workaround that worked:** uninstall only the Confluence install (`forge uninstall -i <confluence installation id>`), turn tools off and on again in admin, then install for Confluence again. The tools stayed listed afterwards. Jira data was untouched, and all eight platform checks, including Confluence reads, passed after the reinstall. A judge's site might hit the same bug, so the README will carry this note until Atlassian's fix lands.
+
+### Verified live (S9 passed)
+- An MCP client listed all six read-only tools.
+- `queue-summary` (due within 7 days, fight) returned DSP-30, DSP-15 and DSP-9, all ready to submit, $253.00 at stake, matching the command center.
+- `evaluate-rubric` on DSP-63 returned Fight with 3 of 3 required items (Strong), each requirement with its rule and source, and no win percentage.
+
+---
+
 ## M4, part 2: defense pack, command center, MCP guide (29 Nov 2026)
 
 ### Built
