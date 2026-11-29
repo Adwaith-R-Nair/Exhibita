@@ -67,6 +67,33 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## M5, part 3: review round 2 (29 Nov 2026)
+
+Everything since round 1 was reviewed five ways: three independent internal reviews (platform and security, the core under adversarial inputs, a judge's read of the README and interface) and the two external reviewers. Findings and decisions are in [reviews/round-2.md](reviews/round-2.md).
+
+### Broke (found by review), and how it was fixed
+- **The bulk actions could still pay a customer twice**, by six separate paths: refunds owed for reasons other than the incident survived an accept; refunds that had already reached the card were marked void; accepted orders stayed in the proactive refund queue; a queued proactive refund left the stuck refund owed; disputed orders outside the cluster could be refunded proactively; and a failed cancel was never retried. All closed, with tests that failed first (`8fad33c`).
+- **One dispute that could not be accepted stopped the whole run**, and **a single deleted work item broke the page**, because a JQL key list rejects unknown keys. Disputes are now skipped with a reason, and work items are read live with bulk fetch.
+- **Unknown card networks and empty cancellation fields could reach Fight** (D-20, `243f4ad`).
+- **The incidents page showed totals over disputes a user cannot see** (`5348de5`, `48b11a6`).
+- Smaller: 5000 JPY showed as 50; insights added currencies; deadlines read up to a day late; the queue listed disputes by an editable label; the pack could cite the wrong exhibit (`9bb0741`).
+
+### Broke (found while verifying live), and how it was fixed
+- **Queueing proactive refunds made the page say "0 customers not disputed yet, owed nothing".** The fix that cancels the replaced stuck refunds also removed those customers from "affected", which was defined as "stuck refund still owed". Orders queued for the incident now count as affected.
+- **The deadline table listed a dispute due on 4 Dec below ones due on 5 Dec**, because it sorted by whole days left. It now sorts by the exact deadline.
+
+### Verified live (development site)
+Queued 211 proactive refunds (tracking item SUP-28), accepted all 39 disputes with none skipped and no refund left owed, and filed the cost bug (DEP-4). The command center and incidents page load from the ledger with bulk fetch; the panel loads with its new access check; the validation suite passes 10 of 10. 430 tests pass.
+
+### Checked and not changed
+One reviewer said Compelling Evidence 3.0 measures the 365-day window from the disputed transaction. Visa's merchant FAQ says 120 to 365 days before the dispute processing date, which is what Exhibita does.
+
+### Learned
+- Every fix to the money path needs a live run of all three actions in order. The "0 customers" regression was invisible to unit tests, because each piece was correct on its own.
+- "Not recorded" and "recorded as none" are different facts. Both bugs in D-20 came from treating them the same.
+
+---
+
 ## M5, part 2: sharing by installation link, and personal data reporting (29 Nov 2026)
 
 ### Built

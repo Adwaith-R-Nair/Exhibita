@@ -112,3 +112,9 @@ Each decision has an ID that commit subjects reference, for example `(D-04)`. A 
 **Decision:** Declare that the app stores personal data. A weekly scheduled trigger (Atlassian's default reporting cycle) collects every stored account id with the time it was last stored, reports them with `privacy.reportPersonalData`, and replaces the ids of closed accounts with `closed-account`, keeping the record of what happened but not who did it. "Updated" accounts need nothing, because no names or emails are stored. Run checks on the setup page runs the same report, so it is verified live.
 **Consequence:** A new scope, `report:personal-data`, which is a major version, so existing installs had to be upgraded. Storing a name or email later would need the "updated" case handled too.
 
+## D-20: Missing data is never evidence for fighting
+**Date:** 29 Nov 2026
+**Context:** Review round 2 found two ways a dispute reached Fight on the absence of a fact: an unknown card network was judged by Visa rules and could pass the submit gate with only a note (amending D-18), and an empty cancellation field counted as proof a subscriber never cancelled.
+**Decision:** A Fight on a network not confirmed as Visa becomes Investigate, with "Card network confirmed as Visa" as a blocker; Accept stands, because accepting is safe whatever the network. An empty cancellation field is recorded as "no cancellation on record", which no requirement accepts. In general, a collector emits an affirmative state only from a recorded fact.
+**Consequence:** Fewer automatic Fights on thin data, and each one that remains rests on something recorded. Every synthetic dispute in tests and the validation suite now states its network.
+

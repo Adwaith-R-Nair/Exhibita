@@ -16,7 +16,7 @@ A $249 "Credit not processed" dispute arrives. The refund service says refund RE
 - **Deterministic core, AI on top.** Reason-code rubrics, contradiction checks, refund reconciliation, clustering and triage are tested code. The Rovo agent *Exhibita Analyst* explains and challenges those decisions; it never makes them.
 - **Every claim has a source.** Evidence is lettered Exhibit A, B, C, with source, timestamp and state, and labelled Record or Inference.
 - **The gate is in the workflow.** A workflow validator blocks "Submit to network" until every source has been read and the final verdict is Fight. It fails closed.
-- **Visa rules, and it says so.** Disputes on other card networks are shown as not supported yet rather than judged by the wrong rules.
+- **Visa rules, and it says so.** Disputes on other card networks are shown as not supported yet rather than judged by the wrong rules. When the network is unknown, Exhibita will not recommend fighting until someone confirms it is Visa, and missing data never counts as evidence.
 - **Signed intake.** Disputes arrive by a Stripe-compatible webhook signed with HMAC-SHA256, and each dispute id is claimed once.
 - **Runs on Atlassian, no paid AI.** No external network access at all; the webhook answers with fixed replies.
 
@@ -50,6 +50,8 @@ If you skip Confluence, setup tells you to install it.
 6. Open a dispute Exhibita says to fight, for example "Item not received" on ORD-10252, and click **Build the defense pack**.
 
 **Remove demo data** on the setup page deletes only what setup created.
+
+**What is real and what is demo.** The webhook takes in real Stripe-compatible dispute events, and evidence is read live from Jira, Jira Service Management and Confluence. Orders, payments and refunds are read from Exhibita's own tables, which the demo fills with synthetic data; a merchant would sync them from their order and payment systems, which is not built yet. Defense packs go in the space demo setup creates.
 
 **Rovo (optional):** Rovo is not included on free Cloud developer sites. On a site with Rovo, Exhibita Analyst appears in Rovo chat, and the panel shows **Ask Rovo** buttons.
 
