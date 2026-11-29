@@ -15,6 +15,13 @@ Exhibita declares **no external network access**. It does not call any service o
 - **An evidence record per dispute**: the evidence found, its source, timestamp and state, and the resulting recommendation. It is stored in Forge storage and mirrored to a Jira issue property.
 - **An audit log** of setup and bulk actions: who acted, when, and on which work item.
 
+## Personal data
+The only personal data Exhibita stores about Atlassian users is their **account id**: who acted in the audit log, who queued proactive refunds, who built a defense pack and who ran a cluster action. It stores no user names or email addresses.
+
+Each week Exhibita reports these account ids to Atlassian through the personal data reporting API. When Atlassian says an account has been closed, Exhibita replaces that id everywhere it is stored with `closed-account`. Site admins can run the same report at any time with **Run checks** on the setup page.
+
+The customer names and emails in the demo data belong to synthetic customers, not to real people.
+
 Exhibita reads Jira and Confluence data only through Atlassian's APIs and, where an action is taken on a user's behalf, with that user's permissions.
 
 ## Rovo and MCP

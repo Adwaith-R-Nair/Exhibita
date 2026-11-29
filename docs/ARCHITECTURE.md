@@ -61,6 +61,7 @@ This page describes what is built as of review round 1 (27 Nov 2026) and marks w
 | `webtrigger` | `exhibita-dispute-intake` | Built | Receives `charge.dispute.created`, verifies the signature, replies 202 and queues |
 | `consumer` | `exhibita-intake-consumer` | Built | Claims the dispute id, creates the work item, collects evidence |
 | `trigger` | `exhibita-lifecycle` | Built | Runs the SQL migrations on install and upgrade |
+| `scheduledTrigger` | `exhibita-privacy` | Built | Weekly: reports the Atlassian account ids the app stores and erases closed accounts' ids (D-19) |
 | `rovo:agent` | `exhibita-analyst` | Built, live check pending (S6) | Exhibita Analyst: explains, challenges, argues the cardholder's side |
 | `action` (GET) | `get-dispute-context`, `evaluate-rubric` | Built | Two of the six planned actions. Planned: `findRelatedDisputes`, `getContradictions`, `explainDecision`, `queueSummary` |
 | `rovo:mcp` | `exhibita-mcp` | Built, live check pending (S9) | The same tools for external MCP clients |

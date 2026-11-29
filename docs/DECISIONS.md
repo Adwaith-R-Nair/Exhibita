@@ -105,3 +105,10 @@ Each decision has an ID that commit subjects reference, for example `(D-04)`. A 
 **Context:** Mastercard and other networks have different reason codes, stages and evidence rules. Applying Visa rules to them would give confident wrong answers.
 **Decision:** Every dispute carries its card network from the processor event. Visa disputes are judged and labelled "Judged against Visa dispute rules"; Mastercard, Amex and Discover disputes are marked not supported yet and recommended for review by hand; an unknown network gets Visa rules with a note.
 **Consequence:** Coverage is narrower but every answer the app gives is one it can stand behind. Dispute stages (pre-arbitration, arbitration fees) are recorded as deferred.
+
+## D-19: Report the account ids Exhibita stores, and erase closed ones
+**Date:** 29 Nov 2026
+**Context:** Sharing the app by installation link asks whether it stores personal data. Exhibita stores Atlassian account ids, and nothing else about users: who acted in the audit log and the refund queue, who built a defense pack, and who ran a cluster action. Atlassian requires every app that stores personal data to report it through the personal data reporting API.
+**Decision:** Declare that the app stores personal data. A weekly scheduled trigger (Atlassian's default reporting cycle) collects every stored account id with the time it was last stored, reports them with `privacy.reportPersonalData`, and replaces the ids of closed accounts with `closed-account`, keeping the record of what happened but not who did it. "Updated" accounts need nothing, because no names or emails are stored. Run checks on the setup page runs the same report, so it is verified live.
+**Consequence:** A new scope, `report:personal-data`, which is a major version, so existing installs had to be upgraded. Storing a name or email later would need the "updated" case handled too.
+
