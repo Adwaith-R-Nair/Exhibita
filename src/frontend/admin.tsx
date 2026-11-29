@@ -198,7 +198,7 @@ function DemoData() {
       {(progress?.error || error) && (
         <SectionMessage appearance="error" title="Demo setup stopped">
           <Text>{progress?.error ?? error}</Text>
-          <Text>Everything done so far is kept. Fix the cause, then resume.</Text>
+          {progress && progress.status !== 'idle' && <Text>Everything done so far is kept. Fix the cause, then resume.</Text>}
         </SectionMessage>
       )}
     </Stack>

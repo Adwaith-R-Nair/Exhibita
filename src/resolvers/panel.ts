@@ -1,6 +1,6 @@
 // Backend for the issue panel: evaluates the dispute on the current work item, and re-collects evidence.
 
-import Resolver from '@forge/resolver';
+import { createResolver } from '../lib/resolver';
 import { appUrls } from '../core/app-urls';
 import { collectAndSave } from '../lib/collect';
 import { getConfig } from '../lib/config';
@@ -48,7 +48,7 @@ async function view(issueKey: string, givenId?: string, pageUrl: string | null =
   };
 }
 
-const resolver = new Resolver();
+const resolver = createResolver();
 
 resolver.define('getEvaluation', async ({ context }) => {
   const { key, id } = issueOf(context);

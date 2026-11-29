@@ -1,6 +1,6 @@
 // Backend for the Exhibita page: the incidents behind disputes and the confirmed cluster actions.
 
-import Resolver from '@forge/resolver';
+import { createResolver } from '../lib/resolver';
 import { appUrls } from '../core/app-urls';
 import { getConfig } from '../lib/config';
 import { requireProjectPermissions } from '../lib/permissions';
@@ -11,7 +11,7 @@ import { summarizeQueue } from '../core/queue';
 import { loadOpenQueue } from '../lib/queue';
 import { acceptClusterStep, fileCostBug, queueClusterRefunds, systemicView } from '../lib/systemic';
 
-const resolver = new Resolver();
+const resolver = createResolver();
 
 const incidentOf = (payload: unknown): string => {
   const key = (payload as { incidentKey?: unknown } | undefined)?.incidentKey;

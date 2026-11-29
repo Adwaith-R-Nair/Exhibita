@@ -1,8 +1,19 @@
 import { invoke } from '@forge/bridge';
+import { plainInvokeError, unwrapResult } from '../core/resolver-result';
 
 type Payload = Parameters<typeof invoke>[1];
 
-/** Call a resolver and get its result typed. We never request invoke metadata, so the body is the result. */
+/**
+ * Call a resolver and get its result typed. We never request invoke metadata, so the body is the result.
+ * Resolvers return failures as data so the full message survives; this throws it as an Error. Errors the
+ * platform raises itself, such as timeouts, are reworded plainly.
+ */
 export async function call<T>(functionKey: string, payload?: Payload): Promise<T> {
-  return (await invoke<T>(functionKey, payload)) as T;
+  let result: unknown;
+  try {
+    result = await invoke<T>(functionKey, payload);
+  } catch (e) {
+    throw new Error(plainInvokeError(e instanceof Error ? e.message : String(e)));
+  }
+  return unwrapResult<T>(result);
 }

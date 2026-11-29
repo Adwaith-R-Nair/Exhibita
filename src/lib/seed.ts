@@ -12,6 +12,7 @@ import { normalizeDisputeEvent } from '../core/intake/normalize';
 import { CHARGES, CUSTOMERS, ORDERS, OUTCOMES, PRODUCTS, REFUNDS, storedImpact, IMPACTS, type TableCodec } from '../core/sources/codec';
 import { withMessageHeader } from '../core/sources/ticket-text';
 import type { DemoWorld } from '../core/sources/types';
+import { isProjectNameTaken, projectNameCandidates } from '../core/setup/project-names';
 import { validatorExtensionKey } from '../core/setup/workflow';
 import { INCIDENT_PROPERTY, saveSources, TICKET_PROPERTY, type IncidentProperty, type TicketProperty } from './collect-input';
 import { getConfig } from './config';
@@ -62,6 +63,11 @@ export interface SeedState {
   projectKeys: { tickets: string; incidents: string; deploys: string };
   /** A project being created right now; if the call dies, resume treats it as created by setup. */
   pendingCreate: string | null;
+  /**
+   * Which name the disputes project is being created under (index into projectNameCandidates). Its key is
+   * the admin's choice and stays fixed, so a taken name moves to a labelled variant instead.
+   */
+  disputesNameIndex?: number;
   createdSpace: string | null;
   notes: string[];
   status: 'running' | 'done' | 'failed';
@@ -189,9 +195,19 @@ const projects: Step = {
       await checkpoint();
       const ensure = p.kind === 'service' ? ensureServiceProject : ensureSoftwareProject;
       const attempt = keyOfRole(state, p.role) === PROJECT_BASE[p.role as keyof typeof PROJECT_BASE] || p.role === 'disputes' ? '' : ` ${keyOfRole(state, p.role).slice(-1)}`;
+      const names = projectNameCandidates(p.name, key);
+      const name = p.role === 'disputes' ? (names[state.disputesNameIndex ?? 0] ?? p.name) : `${p.name}${attempt}`;
       try {
-        project = (await ensure(key, `${p.name}${attempt}`, p.description, asUser())).project;
+        project = (await ensure(key, name, p.description, asUser())).project;
       } catch (e) {
+        // The disputes key is fixed, so a taken name moves to the next labelled name, one try per step.
+        const next = (state.disputesNameIndex ?? 0) + 1;
+        if (p.role === 'disputes' && e instanceof JiraError && isProjectNameTaken(e.status, e.body) && next < names.length) {
+          state.disputesNameIndex = next;
+          state.pendingCreate = null;
+          await checkpoint();
+          return { done: false, message: `A project named "${name}" already exists; trying "${names[next]}"` };
+        }
         // A trashed project still holds its key and name; move on to the next free key.
         if (p.role === 'disputes' || !keyOrNameTaken(e)) throw e;
         state.pendingCreate = null;

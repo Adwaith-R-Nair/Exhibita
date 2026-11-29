@@ -3,9 +3,11 @@
 import api, { route, webTrigger } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { publishGlobal } from '@forge/realtime';
-import Resolver from '@forge/resolver';
+import { createResolver } from '../lib/resolver';
+import { explainConfluenceFailure } from '../core/setup/confluence-access';
+import { isProjectNameTaken, projectNameCandidates } from '../core/setup/project-names';
 import { getConfig, rotateWebhookSecret, saveConfig, type AppConfig } from '../lib/config';
-import { createServiceProject, ensureProjectRoles, findProject } from '../lib/jira';
+import { createServiceProject, ensureProjectRoles, findProject, JiraError } from '../lib/jira';
 import { runValidationSuite } from '../core/validation/suite';
 import { checkDemo } from '../lib/demo-check';
 import { removeDemoStep } from '../lib/remove-demo';
@@ -29,7 +31,7 @@ async function check(name: string, fn: () => Promise<string>): Promise<CheckResu
   }
 }
 
-const resolver = new Resolver();
+const resolver = createResolver();
 
 resolver.define('getSetup', async () => {
   await requireSiteAdmin();
@@ -55,7 +57,17 @@ resolver.define('createProject', async ({ context }) => {
   await requireSiteAdmin();
   const config = await getConfig();
   const existing = await findProject(config.projectKey);
-  const project = existing ?? (await createServiceProject(config.projectKey, 'Disputes'));
+  let project = existing;
+  // A site may already have a project named "Disputes"; Jira needs unique names, so use labelled ones.
+  for (const name of projectNameCandidates('Disputes', config.projectKey)) {
+    if (project) break;
+    try {
+      project = await createServiceProject(config.projectKey, name);
+    } catch (e) {
+      if (!(e instanceof JiraError && isProjectNameTaken(e.status, e.body))) throw e;
+    }
+  }
+  if (!project) throw new Error(`Projects named Disputes, "Disputes (Exhibita)" and "Disputes (${config.projectKey})" all exist. Rename one, then try again.`);
   const rolesAdded = context.accountId ? await ensureProjectRoles(project.key, context.accountId) : [];
   await audit(context.accountId ?? 'unknown', existing ? 'set-up-project' : 'create-project', null).catch(() => undefined);
   return { project, created: !existing, rolesAdded };
@@ -93,7 +105,10 @@ resolver.define('runChecks', async ({ context }) => {
       // Read as the app and as the admin: policy pages are written as the admin, read back as the app.
       const asApp = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?limit=1`);
       const asUser = await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?limit=1`);
-      if (!asApp.ok || !asUser.ok) throw new Error(`as app HTTP ${asApp.status}, as you HTTP ${asUser.status}: ${(await (asApp.ok ? asUser : asApp).text()).slice(0, 200)}`);
+      if (!asApp.ok || !asUser.ok) {
+        const failed = asApp.ok ? asUser : asApp;
+        throw new Error(explainConfluenceFailure(failed.status, await failed.text()));
+      }
       return 'spaces readable as the app and as you';
     }),
     check('Teamwork Graph', async () => {
@@ -112,6 +127,9 @@ resolver.define('seedStatus', async () => seedProgress());
 
 resolver.define('seedStart', async ({ context }) => {
   await requireSiteAdmin();
+  // Check Confluence before creating anything, so a Jira-only install gets a plain answer, not a half-built demo.
+  const confluence = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?limit=1`);
+  if (!confluence.ok) throw new Error(explainConfluenceFailure(confluence.status, await confluence.text()));
   await audit(context.accountId ?? 'unknown', 'demo-setup-start', null).catch(() => undefined);
   return startSeed();
 });
