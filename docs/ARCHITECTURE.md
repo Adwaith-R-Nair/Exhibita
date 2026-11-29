@@ -2,31 +2,11 @@
 
 Exhibita is a single Forge app. Its decisions come from deterministic, unit-tested code. Rovo sits on top to explain and challenge those decisions in chat, in Jira Automation, and through MCP.
 
-This page describes what is built as of review round 1 (27 Nov 2026) and marks what is planned. See [SPEC.md](SPEC.md) for behaviour and [DECISIONS.md](DECISIONS.md) for why.
+This page describes what is built as of review round 2 (29 Nov 2026). See [SPEC.md](SPEC.md) for behaviour and [DECISIONS.md](DECISIONS.md) for why.
 
-```
- Stripe-compatible signed webhook
-          │
-          ▼
- ┌──────────────────────┐  queue  ┌────────────────────────────┐
- │ web trigger           │───────▶│ intake consumer             │──▶ JSM Dispute work item (due date = respond-by)
- │ (HMAC-SHA256 check,   │        │ (atomic claim in SQL ledger,│    + record in app storage (authoritative)
- │  5-minute window,     │        │  create work item, keep raw │      mirrored to issue property `exhibita`
- │  fast 202 reply)      │        │  payload, collect evidence) │
- └──────────────────────┘        └────────────────────────────┘
-                                         │ one source at a time, Realtime event after each
-                                         ▼
- ┌────────────────────────────── deterministic core (src/core) ──────────────────────────────┐
- │ collectors (order, tickets, refunds, settlements, incidents, policies) → rubric evaluation   │
- │   → challenge (contradictions, refund reconciliation) → final verdict → clustering           │
- └──────────────────────────────────────────────────────────────────────────────────────────────┘
-        │                    │                     │                       │
-        ▼                    ▼                     ▼                       ▼
-  issue panel         workflow validator     Rovo agent actions       rovo:mcp tools
-  (exhibits,          (blocks "Submit to     (GET only, checks the    (same GET tools for
-   verdict, flip,      network", fails        user can browse the      external MCP clients)
-   collect again)      closed)                work item)
-```
+![Exhibita architecture: a signed webhook feeds intake, a deterministic core decides from live evidence, people act in the panel, the submit gate, the defense pack and the Exhibita page, and Rovo explains on top, read-only](architecture.svg)
+
+A larger PNG for slides is [architecture.png](architecture.png).
 
 ## 1. Principles
 
@@ -56,17 +36,17 @@ This page describes what is built as of review round 1 (27 Nov 2026) and marks w
 |---|---|---|---|
 | `jira:issuePanel` | `exhibita-evidence-panel` | Built | Verdict, one-line reason, coverage score, lettered exhibits with Record and Inference labels, rule text, "Changed from Fight to Accept" with the case against us, Submit-blocked and collection-incomplete banners, "Collect evidence again" |
 | `jira:workflowValidator` | `exhibita-submit-validator` | Built | Blocks "Submit to network" until the final verdict allows it. Fails closed |
-| `jira:adminPage` | `exhibita-admin` | Built | Disputes project setup, webhook secret, "Set up demo data" with progress, "Check the demo disputes", "Remove demo data", "Run validation suite", platform checks |
+| `jira:adminPage` | `exhibita-admin` | Built | "Set up demo data" with progress, "Check the demo disputes", "Remove demo data", "Send a test dispute" through the webhook's own code, "Run validation suite", disputes project and webhook secret, platform checks |
 | `jira:entityProperty` | `exhibita-dispute-index`, `exhibita-ticket-index` | Built | Index the dispute id and customer, and the ticket customer, for JQL |
 | `webtrigger` | `exhibita-dispute-intake` | Built | Receives `charge.dispute.created`, verifies the signature, replies 202 and queues |
 | `consumer` | `exhibita-intake-consumer` | Built | Claims the dispute id, creates the work item, collects evidence |
 | `trigger` | `exhibita-lifecycle` | Built | Runs the SQL migrations on install and upgrade |
 | `scheduledTrigger` | `exhibita-privacy` | Built | Weekly: reports the Atlassian account ids the app stores and erases closed accounts' ids (D-19) |
-| `rovo:agent` | `exhibita-analyst` | Built, live check pending (S6) | Exhibita Analyst: explains, challenges, argues the cardholder's side |
-| `action` (GET) | `get-dispute-context`, `evaluate-rubric` | Built | Two of the six planned actions. Planned: `findRelatedDisputes`, `getContradictions`, `explainDecision`, `queueSummary` |
-| `rovo:mcp` | `exhibita-mcp` | Built, live check pending (S9) | The same tools for external MCP clients |
+| `rovo:agent` | `exhibita-analyst` | Built, verified live (S6, S7) | Exhibita Analyst: explains, challenges, argues the cardholder's side; triages new disputes from Jira Automation |
+| `action` (GET) | `get-dispute-context`, `evaluate-rubric`, `get-case-against`, `find-related-disputes`, `queue-summary`, `why-we-lose` | Built | Six read-only actions; each checks what the asking user may see |
+| `rovo:mcp` | `exhibita-mcp` | Built, verified live (S9) | The same six tools for MCP clients, guided by `mcp/skill.md` |
 | `sql` | `main` | Built | Payment records, dispute ledger, outcomes, audit log (see section 4) |
-| `jira:globalPage` | command center | Planned (M3, M4) | Systemic page with safe bulk accept, refund queue, hypothesis board, evidence graph; queue by deadline, money at stake, ratio gauge, insight |
+| `jira:globalPage` | `exhibita-page` | Built | Command center (queue by exact deadline, money at stake, why disputes are lost) and Incidents (clusters with confirmed bulk accept, proactive refunds and cost bug). `.../incidents` opens that tab |
 
 Forge function keys must be 23 characters or fewer, so handler keys are kept short.
 

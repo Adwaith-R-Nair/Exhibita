@@ -13,6 +13,8 @@ A lost dispute costs the sale, a fee, and a mark against your dispute ratio. The
 A $249 "Credit not processed" dispute arrives. The refund service says refund REF-1001 was sent, so the checklist alone says Fight. As each source is read, Exhibita reconciles the refund service against the processor's charge, finds the money never reached the card, and the verdict changes from Fight to Accept, naming the incident ("Refund worker marked refunds as sent without sending them") and the deploy that caused it. 37 more disputes and 212 customers who have not disputed yet trace to the same incident.
 
 ## How it works
+![Exhibita architecture: a signed webhook feeds intake, a deterministic core decides from live evidence, people act in the panel, the submit gate, the defense pack and the Exhibita page, and Rovo explains on top, read-only](docs/architecture.svg)
+
 - **Deterministic core, AI on top.** Reason-code rubrics, contradiction checks, refund reconciliation, clustering and triage are tested code. The Rovo agent *Exhibita Analyst* explains and challenges those decisions; it never makes them.
 - **Every claim has a source.** Evidence is lettered Exhibit A, B, C, with source, timestamp and state, and labelled Record or Inference.
 - **The gate is in the workflow.** A workflow validator blocks "Submit to network" until every source has been read and the final verdict is Fight. It fails closed.

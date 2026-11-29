@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1010" width="1600" height="1010" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title>Exhibita architecture</title>
+  <desc>Disputes arrive by a signed webhook, a deterministic core decides from live Jira, Confluence and payment evidence, people act in the panel, the workflow and the Exhibita page, and Rovo explains on top, read-only. Everything runs on Atlassian.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#44546F"/>
+    </marker>
+    <marker id="arrow-rovo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6E5DC6"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="1010" fill="#FFFFFF"/>
+
+  <!-- Title -->
+  <text x="40" y="58" font-size="30" font-weight="700" fill="#172B4D">Exhibita architecture</text>
+  <text x="40" y="90" font-size="17" fill="#44546F">Every decision is deterministic, tested code. Rovo explains and challenges it; it never decides.</text>
+
+  <!-- Row 1: intake -->
+  <rect x="40" y="120" width="260" height="110" rx="10" fill="#F7F8F9" stroke="#8590A2" stroke-width="1.5"/>
+  <text x="60" y="152" font-size="18" font-weight="700" fill="#172B4D">Payment processor</text>
+  <text x="60" y="178" font-size="15" fill="#44546F">Stripe-compatible</text>
+  <text x="60" y="198" font-size="15" fill="#44546F">charge.dispute.created,</text>
+  <text x="60" y="218" font-size="15" fill="#44546F">signed with HMAC-SHA256</text>
+
+  <line x1="300" y1="175" x2="356" y2="175" stroke="#44546F" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="360" y="120" width="330" height="110" rx="10" fill="#E9F2FF" stroke="#0C66E4" stroke-width="1.5"/>
+  <text x="380" y="152" font-size="18" font-weight="700" fill="#09326C">Web trigger</text>
+  <text x="380" y="178" font-size="15" fill="#172B4D">Checks the signature and a five-minute</text>
+  <text x="380" y="198" font-size="15" fill="#172B4D">window, then queues. Replies are fixed,</text>
+  <text x="380" y="218" font-size="15" fill="#172B4D">so nothing it reads can leave.</text>
+
+  <line x1="690" y1="175" x2="756" y2="175" stroke="#44546F" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="702" y="166" font-size="14" fill="#44546F">queue</text>
+
+  <rect x="760" y="120" width="360" height="110" rx="10" fill="#E9F2FF" stroke="#0C66E4" stroke-width="1.5"/>
+  <text x="780" y="152" font-size="18" font-weight="700" fill="#09326C">Intake</text>
+  <text x="780" y="178" font-size="15" fill="#172B4D">Claims each dispute id once in a SQL ledger,</text>
+  <text x="780" y="198" font-size="15" fill="#172B4D">creates the JSM work item with its deadline,</text>
+  <text x="780" y="218" font-size="15" fill="#172B4D">then collects evidence one source at a time.</text>
+
+  <line x1="940" y1="230" x2="940" y2="286" stroke="#44546F" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Evidence sources -->
+  <rect x="40" y="290" width="260" height="220" rx="10" fill="#F7F8F9" stroke="#8590A2" stroke-width="1.5"/>
+  <text x="60" y="322" font-size="18" font-weight="700" fill="#172B4D">Evidence, read live</text>
+  <text x="60" y="352" font-size="15" font-weight="600" fill="#172B4D">Jira Service Management</text>
+  <text x="60" y="371" font-size="14" fill="#44546F">support tickets and messages</text>
+  <text x="60" y="399" font-size="15" font-weight="600" fill="#172B4D">Jira</text>
+  <text x="60" y="418" font-size="14" fill="#44546F">incidents, deploys, "causes" links</text>
+  <text x="60" y="446" font-size="15" font-weight="600" fill="#172B4D">Confluence</text>
+  <text x="60" y="465" font-size="14" fill="#44546F">policy in force at purchase time</text>
+  <text x="60" y="493" font-size="14" fill="#44546F">+ orders, payments, refunds (SQL)</text>
+
+  <line x1="300" y1="400" x2="356" y2="400" stroke="#44546F" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Deterministic core -->
+  <rect x="360" y="290" width="760" height="220" rx="12" fill="#DCFFF1" stroke="#22A06B" stroke-width="2"/>
+  <text x="380" y="322" font-size="19" font-weight="700" fill="#164B35">Deterministic core</text>
+  <text x="560" y="322" font-size="15" fill="#216E4E">pure TypeScript, unit-tested, no AI</text>
+
+  <g font-size="15">
+    <rect x="380" y="342" width="132" height="86" rx="8" fill="#FFFFFF" stroke="#22A06B"/>
+    <text x="446" y="378" text-anchor="middle" font-weight="700" fill="#164B35">Collect</text>
+    <text x="446" y="400" text-anchor="middle" font-size="13" fill="#216E4E">exhibits with</text>
+    <text x="446" y="417" text-anchor="middle" font-size="13" fill="#216E4E">source and date</text>
+
+    <line x1="512" y1="385" x2="528" y2="385" stroke="#216E4E" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <rect x="530" y="342" width="132" height="86" rx="8" fill="#FFFFFF" stroke="#22A06B"/>
+    <text x="596" y="378" text-anchor="middle" font-weight="700" fill="#164B35">Rubric</text>
+    <text x="596" y="400" text-anchor="middle" font-size="13" fill="#216E4E">six Visa reasons,</text>
+    <text x="596" y="417" text-anchor="middle" font-size="13" fill="#216E4E">CE 3.0</text>
+
+    <line x1="662" y1="385" x2="678" y2="385" stroke="#216E4E" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <rect x="680" y="342" width="132" height="86" rx="8" fill="#FFFFFF" stroke="#22A06B"/>
+    <text x="746" y="378" text-anchor="middle" font-weight="700" fill="#164B35">Challenge</text>
+    <text x="746" y="400" text-anchor="middle" font-size="13" fill="#216E4E">refund reconciliation,</text>
+    <text x="746" y="417" text-anchor="middle" font-size="13" fill="#216E4E">contradictions</text>
+
+    <line x1="812" y1="385" x2="828" y2="385" stroke="#216E4E" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <rect x="830" y="342" width="132" height="86" rx="8" fill="#FFFFFF" stroke="#22A06B"/>
+    <text x="896" y="378" text-anchor="middle" font-weight="700" fill="#164B35">Verdict</text>
+    <text x="896" y="400" text-anchor="middle" font-size="13" fill="#216E4E">Fight, Accept</text>
+    <text x="896" y="417" text-anchor="middle" font-size="13" fill="#216E4E">or Investigate</text>
+
+    <line x1="962" y1="385" x2="978" y2="385" stroke="#216E4E" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <rect x="980" y="342" width="122" height="86" rx="8" fill="#FFFFFF" stroke="#22A06B"/>
+    <text x="1041" y="378" text-anchor="middle" font-weight="700" fill="#164B35">Cluster</text>
+    <text x="1041" y="400" text-anchor="middle" font-size="13" fill="#216E4E">incident, deploy,</text>
+    <text x="1041" y="417" text-anchor="middle" font-size="13" fill="#216E4E">blast radius</text>
+  </g>
+  <text x="380" y="462" font-size="14" fill="#164B35">An unread source is never an empty one. Missing data is never evidence. No causal claim without a link.</text>
+  <text x="380" y="486" font-size="14" fill="#164B35">Coverage labels only: never a chance of winning.</text>
+
+  <!-- Where people act -->
+  <path d="M380 510 V540 H260 V576" fill="none" stroke="#44546F" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="442" y1="510" x2="442" y2="576" stroke="#44546F" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="717" y1="510" x2="717" y2="576" stroke="#44546F" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="992" y1="510" x2="992" y2="576" stroke="#44546F" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <text x="40" y="566" font-size="15" font-weight="700" fill="#44546F">WHERE PEOPLE ACT</text>
+
+  <rect x="40" y="580" width="255" height="180" rx="10" fill="#E9F2FF" stroke="#0C66E4" stroke-width="1.5"/>
+  <text x="58" y="612" font-size="18" font-weight="700" fill="#09326C">Evidence panel</text>
+  <text x="58" y="638" font-size="14" fill="#172B4D">Lettered exhibits, the verdict,</text>
+  <text x="58" y="657" font-size="14" fill="#172B4D">"Changed from Fight to Accept"</text>
+  <text x="58" y="676" font-size="14" fill="#172B4D">with the case against us, live</text>
+  <text x="58" y="695" font-size="14" fill="#172B4D">as each source is read.</text>
+
+  <rect x="315" y="580" width="255" height="180" rx="10" fill="#E9F2FF" stroke="#0C66E4" stroke-width="1.5"/>
+  <text x="333" y="612" font-size="18" font-weight="700" fill="#09326C">Submit gate</text>
+  <text x="333" y="638" font-size="14" fill="#172B4D">A workflow validator on</text>
+  <text x="333" y="657" font-size="14" fill="#172B4D">"Submit to network": only a</text>
+  <text x="333" y="676" font-size="14" fill="#172B4D">complete Fight passes. It fails</text>
+  <text x="333" y="695" font-size="14" fill="#172B4D">closed.</text>
+
+  <rect x="590" y="580" width="255" height="180" rx="10" fill="#E9F2FF" stroke="#0C66E4" stroke-width="1.5"/>
+  <text x="608" y="612" font-size="18" font-weight="700" fill="#09326C">Defense pack</text>
+  <text x="608" y="638" font-size="14" fill="#172B4D">A Confluence page of numbered</text>
+  <text x="608" y="657" font-size="14" fill="#172B4D">exhibits with a SHA-256</text>
+  <text x="608" y="676" font-size="14" fill="#172B4D">fingerprint; the panel warns if</text>
+  <text x="608" y="695" font-size="14" fill="#172B4D">the evidence changes later.</text>
+
+  <rect x="865" y="580" width="255" height="180" rx="10" fill="#E9F2FF" stroke="#0C66E4" stroke-width="1.5"/>
+  <text x="883" y="612" font-size="18" font-weight="700" fill="#09326C">Exhibita page</text>
+  <text x="883" y="638" font-size="14" fill="#172B4D">Command center by deadline.</text>
+  <text x="883" y="657" font-size="14" fill="#172B4D">Incidents with confirmed actions:</text>
+  <text x="883" y="676" font-size="14" fill="#172B4D">accept the cluster, refund the</text>
+  <text x="883" y="695" font-size="14" fill="#172B4D">customers who have not disputed,</text>
+  <text x="883" y="714" font-size="14" fill="#172B4D">file the cost bug. Nobody is</text>
+  <text x="883" y="733" font-size="14" fill="#172B4D">paid twice.</text>
+
+  <!-- Rovo column -->
+  <rect x="1180" y="120" width="380" height="640" rx="12" fill="#F3F0FF" stroke="#6E5DC6" stroke-width="2"/>
+  <text x="1200" y="154" font-size="19" font-weight="700" fill="#352C63">Rovo on top, read-only</text>
+  <text x="1200" y="180" font-size="15" fill="#5E4DB2">Explains and challenges; never decides.</text>
+
+  <rect x="1200" y="200" width="340" height="140" rx="8" fill="#FFFFFF" stroke="#6E5DC6"/>
+  <text x="1218" y="230" font-size="17" font-weight="700" fill="#352C63">Exhibita Analyst agent</text>
+  <text x="1218" y="256" font-size="14" fill="#172B4D">Six GET actions: dispute context,</text>
+  <text x="1218" y="275" font-size="14" fill="#172B4D">rubric, case against us, related</text>
+  <text x="1218" y="294" font-size="14" fill="#172B4D">disputes, queue, why we lose. Each</text>
+  <text x="1218" y="313" font-size="14" fill="#172B4D">checks what the user may see.</text>
+
+  <rect x="1200" y="356" width="340" height="120" rx="8" fill="#FFFFFF" stroke="#6E5DC6"/>
+  <text x="1218" y="386" font-size="17" font-weight="700" fill="#352C63">Jira Automation</text>
+  <text x="1218" y="412" font-size="14" fill="#172B4D">On every new dispute, the agent</text>
+  <text x="1218" y="431" font-size="14" fill="#172B4D">posts a cited internal triage note.</text>
+
+  <rect x="1200" y="492" width="340" height="120" rx="8" fill="#FFFFFF" stroke="#6E5DC6"/>
+  <text x="1218" y="522" font-size="17" font-weight="700" fill="#352C63">Rovo chat and Ask Rovo</text>
+  <text x="1218" y="548" font-size="14" fill="#172B4D">Argue the cardholder's side, explain</text>
+  <text x="1218" y="567" font-size="14" fill="#172B4D">a recommendation, find what is due.</text>
+
+  <rect x="1200" y="628" width="340" height="112" rx="8" fill="#FFFFFF" stroke="#6E5DC6"/>
+  <text x="1218" y="658" font-size="17" font-weight="700" fill="#352C63">MCP</text>
+  <text x="1218" y="684" font-size="14" fill="#172B4D">The same six tools for MCP clients,</text>
+  <text x="1218" y="703" font-size="14" fill="#172B4D">with a skill guide.</text>
+
+  <line x1="1124" y1="400" x2="1196" y2="400" stroke="#6E5DC6" stroke-width="2" marker-start="url(#arrow-rovo)" marker-end="url(#arrow-rovo)"/>
+  <text x="1152" y="384" font-size="13" text-anchor="middle" fill="#5E4DB2">GET only</text>
+
+  <!-- Storage strip -->
+  <rect x="40" y="800" width="1520" height="90" rx="10" fill="#F7F8F9" stroke="#8590A2" stroke-width="1.5"/>
+  <text x="60" y="832" font-size="18" font-weight="700" fill="#172B4D">Forge storage</text>
+  <text x="60" y="862" font-size="15" fill="#44546F">Key-value store: the authoritative dispute record (an issue property is only a mirror) · SQL: dispute ledger, payment records, refund queue, audit log · Realtime: live panel updates</text>
+
+  <!-- Footer -->
+  <rect x="40" y="920" width="1520" height="60" rx="10" fill="#172B4D"/>
+  <text x="60" y="957" font-size="17" font-weight="700" fill="#FFFFFF">Runs on Atlassian</text>
+  <text x="230" y="957" font-size="16" fill="#DCDFE4">No external network access, no paid AI. Customer data stays in the merchant's site; Atlassian account ids are reported and erased on closure.</text>
+</svg>

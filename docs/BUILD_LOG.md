@@ -73,6 +73,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 - **"Send a test dispute"** on the setup page (`31e0a6d`). It builds a Stripe-compatible event for a demo customer an incident stopped a refund for, signs it with the site's webhook secret, and hands it to the webhook handler itself, inside the app. Calling the public webhook URL instead would have meant declaring external network access and losing Runs on Atlassian; in-process, the event still goes through the same signature check, validation and queue. Test disputes are recorded so removing the demo removes them.
 - **The panel links straight to the Incidents tab** (`350226d`). The Exhibita page reads its own sub-path through the bridge's `createHistory`, so `.../incidents` opens that tab.
 - **A README quick start that shows the AI in the workflow** (`0b71255`): the hero by order number, the submit gate refusing it, the incident and its actions, the defense pack, a live dispute, and a Rovo section with example questions and the Automation rule as four click steps, since Forge apps cannot ship rules. The spec's statuses now say built, cut or deferred.
+- **Architecture diagram** (`docs/architecture.svg`, with a 2x PNG for slides), in the README and the architecture doc, whose module map now matches what is built.
 - Smaller, from the judge review: the Fight-to-Accept banner is a discovery rather than a red error, validation suite errors are shown, error messages lose their "Error:" prefix, and the settings for real disputes sit under their own heading.
 
 ### Verified live
