@@ -26,7 +26,7 @@ export interface QueueFilter {
 }
 
 export interface QueueSummary {
-  items: (QueueItem & { daysLeft: number | null; overdue: boolean })[];
+  items: (QueueItem & { daysLeft: number | null; overdue: boolean; deadlineUnreadable: boolean })[];
   atStake: Money[];
   counts: { total: number; fight: number; accept: number; investigate: number; readyToSubmit: number; overdue: number };
 }
@@ -34,11 +34,18 @@ export interface QueueSummary {
 const DAY = 86_400_000;
 const WEAK: readonly StrengthLabel[] = ['Weak', 'Insufficient evidence'];
 
+/** The deadline as a time; a date alone means the end of that day (UTC). Undated or unreadable sort last. */
+function dueAt(due: string | null): number {
+  if (!due) return Number.POSITIVE_INFINITY;
+  const t = Date.parse(due.length === 10 ? `${due}T23:59:59Z` : due);
+  return Number.isNaN(t) ? Number.POSITIVE_INFINITY : t;
+}
+
 /** Whole days from now to the end of the due date (UTC); negative when overdue. */
 function daysLeft(due: string | null, now: number): number | null {
   if (!due) return null;
-  const end = Date.parse(due.length === 10 ? `${due}T23:59:59Z` : due);
-  if (Number.isNaN(end)) return null;
+  const end = dueAt(due);
+  if (end === Number.POSITIVE_INFINITY) return null;
   return Math.floor((end - now) / DAY);
 }
 
@@ -47,12 +54,14 @@ export function summarizeQueue(items: readonly QueueItem[], filter: QueueFilter,
   const rows = items
     .map((i) => {
       const left = daysLeft(i.dueDate, now);
-      return { ...i, daysLeft: left, overdue: left !== null && left < 0 };
+      return { ...i, daysLeft: left, overdue: left !== null && left < 0, deadlineUnreadable: i.dueDate !== null && left === null };
     })
-    .filter((i) => filter.dueWithinDays === undefined || (i.daysLeft !== null && i.daysLeft <= filter.dueWithinDays))
+    // A deadline that is given but cannot be read is kept in "due soon" lists rather than silently dropped.
+    .filter((i) => filter.dueWithinDays === undefined || (i.daysLeft !== null ? i.daysLeft <= filter.dueWithinDays : i.deadlineUnreadable))
     .filter((i) => !filter.recommendation || i.recommendation === filter.recommendation)
     .filter((i) => !filter.weakOnly || WEAK.includes(i.coverage))
-    .sort((a, b) => (a.daysLeft ?? Number.POSITIVE_INFINITY) - (b.daysLeft ?? Number.POSITIVE_INFINITY) || b.amount - a.amount || a.issueKey.localeCompare(b.issueKey));
+    // By the exact deadline, not whole days left, so a dispute due earlier is never listed below a later one.
+    .sort((a, b) => dueAt(a.dueDate) - dueAt(b.dueDate) || b.amount - a.amount || a.issueKey.localeCompare(b.issueKey));
   return {
     items: rows,
     atStake: totalsByCurrency(rows),

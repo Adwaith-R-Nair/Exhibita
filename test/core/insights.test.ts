@@ -24,12 +24,26 @@ describe('whyWeLose', () => {
     for (const i of insights) expect(i.sentence).not.toMatch(/%|likely|chance|probab/i);
   });
 
-  it('ranks by how often, then by money lost, and ignores wins and accepted disputes', () => {
+  it('ranks by how often and ignores wins and accepted disputes', () => {
     expect(insights.map((i) => i.count)).toEqual([18, 6, 4]);
     expect(insights.some((i) => i.reasonCode === 'visa-13.2')).toBe(false);
   });
 
   it('says nothing when there are no losses', () => {
     expect(whyWeLose(outcomes.filter((o) => o.result !== 'lost'))).toEqual([]);
+  });
+});
+
+describe('whyWeLose across currencies', () => {
+  it('totals the money lost per currency and never adds yen to dollars', () => {
+    const mixed: OutcomeRow[] = [
+      row(1, 'visa-13.1', 'lost', 'No proof'),
+      { ...row(2, 'visa-13.1', 'lost', 'No proof', 500000), currency: 'JPY' },
+      row(3, 'visa-13.1', 'lost', 'No proof', 900),
+    ];
+    expect(whyWeLose(mixed)[0]!.amounts).toEqual([
+      { currency: 'JPY', amount: 500000 },
+      { currency: 'USD', amount: 20900 },
+    ]);
   });
 });

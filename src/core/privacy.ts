@@ -1,6 +1,8 @@
-// Personal data reporting (D-19). Exhibita stores Atlassian account ids, never names or emails: who acted
-// in the audit log and refund queue, who built a defense pack, and who ran a cluster action. Atlassian
-// requires apps that store account ids to report them and erase the ones whose accounts are closed.
+// Personal data reporting (D-19). About Atlassian users, Exhibita stores only account ids, never names or
+// emails: who acted in the audit log and refund queue, who built a defense pack, and who ran a cluster
+// action. Atlassian requires apps that store account ids to report them and erase closed accounts' ids.
+// The merchant's own customer records (names, emails, order details) are a separate matter: they live in
+// the app's Forge SQL tables inside the merchant's site, like the rest of its dispute evidence.
 
 /** What an erased account id is replaced with, so the record of what happened stays but not who did it. */
 export const CLOSED_ACCOUNT = 'closed-account';
@@ -25,7 +27,8 @@ export const isAccountId = (value: unknown): value is string =>
 
 /** Forge SQL gives DATETIME as "2026-11-29 10:00:00.000" in UTC; KVS records hold ISO strings. */
 function toIso(at: string): string | null {
-  const sqlTime = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(at) ? `${at.replace(' ', 'T')}Z` : at;
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/.test(at.trim());
+  const sqlTime = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(at) && !zoned ? `${at.trim().replace(' ', 'T')}Z` : at.trim().replace(' ', 'T');
   const ms = Date.parse(sqlTime);
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }

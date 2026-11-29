@@ -34,3 +34,24 @@ describe('summarizeQueue', () => {
     expect(q.counts).toEqual({ total: 2, fight: 2, accept: 0, investigate: 0, readyToSubmit: 1, overdue: 1 });
   });
 });
+
+describe('summarizeQueue ordering by the exact deadline', () => {
+  it('lists a dispute due earlier first, even when both have the same whole days left', () => {
+    const base = { amount: 100 as never, currency: 'USD', recommendation: 'fight' as const, coverage: 'Strong' as const, reasonLabel: 'x', canSubmit: false };
+    const q = summarizeQueue(
+      [
+        { ...base, issueKey: 'DSP-LATE', dueDate: '2026-12-05T02:00:00Z', amount: 900 as never },
+        { ...base, issueKey: 'DSP-EARLY', dueDate: '2026-12-04T20:00:00Z' },
+      ],
+      {},
+      '2026-11-29T12:00:00Z',
+    );
+    expect(q.items.map((i) => i.issueKey)).toEqual(['DSP-EARLY', 'DSP-LATE']);
+  });
+
+  it('keeps a given but unreadable deadline in a "due soon" list instead of dropping it', () => {
+    const base = { amount: 100 as never, currency: 'USD', recommendation: 'fight' as const, coverage: 'Strong' as const, reasonLabel: 'x', canSubmit: false };
+    const q = summarizeQueue([{ ...base, issueKey: 'DSP-X', dueDate: '2026/12/05' }], { dueWithinDays: 7 }, '2026-11-29T12:00:00Z');
+    expect(q.items.map((i) => i.issueKey)).toEqual(['DSP-X']);
+  });
+});

@@ -56,3 +56,40 @@ describe('buildDefensePack', () => {
     expect(JSON.stringify(pack)).not.toMatch(/%|probab|likely to win|chance/i);
   });
 });
+
+describe('buildDefensePack edge cases', () => {
+  it('points each requirement at the exhibit the rubric used, even when an evidence id repeats', () => {
+    const dup = [ev('a', 'delivery', 'delivered', 'orders/ORD-1'), ev('b', 'refund', 'none', 'refunds?order=ORD-1'), ev('a', 'delivery', 'delivered', 'orders/OTHER')];
+    const r = run(dup);
+    const pack = buildDefensePack({ issueKey: 'DSP-9', dispute, evidence: dup, evaluation: r.evaluation, challenge: r.challenge, verdict: r.verdict, builtAt: '2026-11-29T00:00:00Z' });
+    if (!pack.ok) throw new Error(pack.reason);
+    const delivery = r.evaluation.checks.find((c) => c.status === 'met' && c.evidence?.type === 'delivery')!;
+    const used = dup.indexOf(delivery.evidence!) + 1;
+    expect(pack.requirements.find((q) => q.label === delivery.label)!.exhibits).toEqual([used]);
+  });
+
+  it('labels an exhibit with no readable date instead of leaving it blank', () => {
+    const undated = evidence.map((e, i) => (i === 0 ? { ...e, at: '' } : e));
+    const r = run(undated);
+    const pack = buildDefensePack({ issueKey: 'DSP-9', dispute, evidence: undated, evaluation: r.evaluation, challenge: r.challenge, verdict: r.verdict, builtAt: '2026-11-29T00:00:00Z' });
+    if (pack.ok) expect(pack.exhibits[0]!.date).toBe('date unknown');
+  });
+
+  it('says sources are unread, not that everything is backed, when collection is incomplete', () => {
+    const r = run(evidence);
+    const verdict = finalVerdict(r.evaluation, r.challenge, { collectionComplete: false });
+    const refused = buildDefensePack({ issueKey: 'DSP-9', dispute, evidence, evaluation: r.evaluation, challenge: r.challenge, verdict, builtAt: '2026-11-29T00:00:00Z' });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.reason).toMatch(/not been read yet/);
+      expect(refused.reason).not.toMatch(/are backed by evidence/);
+    }
+  });
+
+  it('writes amounts in the currency\'s own minor unit', () => {
+    const yen = { ...dispute, amount: minor(5000), currency: 'JPY' };
+    const r = run(evidence);
+    const pack = buildDefensePack({ issueKey: 'DSP-9', dispute: yen, evidence, evaluation: r.evaluation, challenge: r.challenge, verdict: r.verdict, builtAt: '2026-11-29T00:00:00Z' });
+    if (pack.ok) expect(pack.title).toMatch(/5000 JPY/);
+  });
+});

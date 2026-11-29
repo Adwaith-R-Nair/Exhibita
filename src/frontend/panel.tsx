@@ -14,6 +14,7 @@ import ForgeReconciler, {
   Tooltip,
 } from '@forge/react';
 import { realtime, rovo } from '@forge/bridge';
+import { formatAmount } from '../core/money';
 import { call } from './call';
 import type { Finding } from '../core/challenge/challenge';
 import { COPY_CHANGED_MESSAGE, UNTRUSTED_RECORD_MESSAGE } from '../core/record';
@@ -99,7 +100,7 @@ const EVIDENCE_LABEL: Record<string, string> = {
 /** Exhibit letters: A to Z, then AA, AB and so on. */
 const letter = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : letter(Math.floor(i / 26) - 1) + letter(i % 26));
 
-const money = (d: Dispute) => `${(d.amount / 100).toLocaleString('en-US', { style: 'currency', currency: d.currency })}`;
+const money = (d: Dispute) => formatAmount(d.amount, d.currency);
 const day = (iso: string) => iso.slice(0, 10);
 
 function Exhibit({ item, index }: { item: EvidenceItem; index: number }) {

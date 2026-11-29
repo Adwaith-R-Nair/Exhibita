@@ -81,3 +81,10 @@ describe('KVS records', () => {
     expect(eraseClusterActions(actions, closed)).toBeNull();
   });
 });
+
+describe('accountsToReport: times that already carry a zone', () => {
+  it('reads SQL-style times with a zone instead of dropping the account', () => {
+    expect(accountsToReport([{ accountId: A, at: '2026-11-29 10:00:00+00:00' }])[0]?.updatedAt).toBe('2026-11-29T10:00:00.000Z');
+    expect(accountsToReport([{ accountId: A, at: '2026-11-29 10:00:00.000Z' }])[0]?.updatedAt).toBe('2026-11-29T10:00:00.000Z');
+  });
+});

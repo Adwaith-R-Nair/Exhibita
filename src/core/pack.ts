@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import type { ChallengeResult } from './challenge/challenge';
+import { plainAmount } from './money';
 import { canonicalJson } from './record';
 import { describeState, KIND_LABEL } from './rubric/states';
 import type { Dispute, Evaluation, EvidenceItem } from './types';
@@ -58,7 +59,7 @@ export function packFingerprint(dispute: Dispute, evidence: readonly EvidenceIte
   return createHash('sha256').update(canonicalJson({ dispute, evidence })).digest('hex');
 }
 
-const money = (d: Dispute) => `${(d.amount / 100).toFixed(2)} ${d.currency}`;
+const money = (d: Dispute) => plainAmount(d.amount, d.currency);
 
 export function buildDefensePack(input: {
   issueKey: string;
@@ -71,9 +72,11 @@ export function buildDefensePack(input: {
 }): DefensePack {
   const { issueKey, dispute, evidence, evaluation, challenge, verdict, builtAt } = input;
   if (!verdict.canSubmit) {
-    return { ok: false, reason: `Exhibita recommends ${verdict.recommendation} for ${issueKey}: ${verdict.why} A defense pack is built only for a dispute that can be submitted.` };
+    const why = verdict.incomplete ? 'Some evidence sources have not been read yet, so the case is not complete.' : verdict.why;
+    return { ok: false, reason: `Exhibita recommends ${verdict.recommendation} for ${issueKey}: ${why} A defense pack is built only for a dispute that can be submitted.` };
   }
-  const number = new Map(evidence.map((e, i) => [e.id, i + 1]));
+  // By position, not id: a repeated id must not point a requirement at the wrong exhibit.
+  const numberOf = (item: EvidenceItem) => evidence.indexOf(item) + 1 || evidence.findIndex((e) => e.id === item.id) + 1 || undefined;
   const exhibits: PackExhibit[] = evidence.map((e, i) => ({
     number: i + 1,
     title: `Exhibit ${i + 1}: ${TYPE_TITLE[e.type] ?? e.type}`,
@@ -81,12 +84,12 @@ export function buildDefensePack(input: {
     label: KIND_LABEL[e.kind],
     source: e.source.key,
     url: e.source.url ?? null,
-    date: e.at.slice(0, 10),
+    date: Number.isNaN(Date.parse(e.at)) ? 'date unknown' : e.at.slice(0, 10),
     quote: e.meta?.quote ?? null,
   }));
   const requirements = evaluation.checks
     .filter((c) => c.status === 'met' && c.evidence)
-    .map((c) => ({ label: c.label, rule: c.rule, exhibits: [number.get(c.evidence!.id)].filter((n): n is number => n !== undefined) }));
+    .map((c) => ({ label: c.label, rule: c.rule, exhibits: [numberOf(c.evidence!)].filter((n): n is number => n !== undefined) }));
   return {
     ok: true,
     issueKey,

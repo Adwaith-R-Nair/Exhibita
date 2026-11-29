@@ -8,7 +8,6 @@ import type { DisputeRecord } from '../core/record';
 import { getSources } from './collect-input';
 import { createPage, findSpace, getPage } from './confluence';
 import { evaluateIssue } from './evaluate-issue';
-import { JiraError } from './jira';
 import { addComment } from './jira-setup';
 import { DEMO_SPACE } from './seed';
 
@@ -70,12 +69,16 @@ export async function buildPackFor(issue: { id: string; key: string }, accountId
   // Packs go in the space the demo setup made; a merchant would point this at their own space.
   const sources = await getSources();
   const space = await findSpace(DEMO_SPACE.key, api.asUser());
-  if (!space || sources.policyPageIds.length === 0) return { ok: false, reason: 'No Confluence space for defense packs is set up yet. Run Set up demo data, or set a space on the setup page.' };
+  if (!space || sources.policyPageIds.length === 0) return { ok: false, reason: 'No Confluence space for defense packs is set up yet. Run Set up demo data on the Exhibita setup page first: packs go in the space it creates.' };
   const page = await createPage(space.id, `${pack.title} (${pack.builtAt.slice(0, 16).replace('T', ' ')} UTC)`, packToStorage(pack), api.asUser());
   const full = await getPage(page.id, api.asUser());
   const webui = full?._links?.webui;
   const base = full?._links?.base;
   const url = webui ? `${base ?? ''}${webui}` : null;
+  // Saved as soon as the page exists: if linking or commenting fails, the panel still finds this pack
+  // and a retry does not create a second page.
+  const record: PackRecord = { pageId: page.id, url, fingerprint: pack.fingerprint, builtAt: pack.builtAt, builtBy: accountId };
+  await kvs.set(packKey(issue.id), record);
 
   if (url) {
     const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issue.key}/remotelink`, {
@@ -83,11 +86,9 @@ export async function buildPackFor(issue: { id: string; key: string }, accountId
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ globalId: `exhibita-pack-${page.id}`, object: { url, title: pack.title } }),
     });
-    if (!res.ok) throw new JiraError(`Linking the pack on ${issue.key}`, res.status, await res.text());
+    if (!res.ok) console.warn(`Could not link the pack on ${issue.key}`, res.status, await res.text());
   }
   await addComment(issue.key, `Defense pack built: ${pack.title}. ${pack.exhibits.length} exhibits. SHA-256 of the evidence: ${pack.fingerprint}.`, api.asUser());
 
-  const record: PackRecord = { pageId: page.id, url, fingerprint: pack.fingerprint, builtAt: pack.builtAt, builtBy: accountId };
-  await kvs.set(packKey(issue.id), record);
   return { ok: true, pack: record };
 }
