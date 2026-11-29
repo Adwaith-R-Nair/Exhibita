@@ -264,10 +264,15 @@ permissions:
     - write:confluence-content
     - write:confluence-space
 
-# app.rovo metadata (tag, description, keywords) is required for rovo:mcp apps from 5 Jan 2027,
-# but CLI 16 / @forge/manifest 13.9.1 rejects it. Re-add once the schema accepts it. See docs/BUILD_LOG.md.
+# app.rovo metadata (tag, description, keywords) is required for rovo:mcp apps from 5 Jan 2027.
 app:
   id: ari:cloud:ecosystem::app/0c0185eb-c3c6-4f56-a94d-39c45b26a884
+  rovo:
+    tag: dispute
+    description: Builds cited card-chargeback defenses from Jira, JSM and Confluence evidence.
+    keywords:
+      - chargeback
+      - dispute
   runtime:
     name: nodejs24.x
     memoryMB: 256
