@@ -39,7 +39,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 20 | `forge logs` showed too little to count results | It prints 20 lines by default | Counts checked with JQL, later with `--limit` | none | Live run |
 | 21 | Explanations read wrongly: a conceded non-refund item said "Evidence cancelled before the charge"; a check with only evidence against us was called a conflict; a dropped-refund incident was titled "charge problem"; policy exhibits showed a page id | Explanation text did not distinguish these cases | Tests written first, then the wording fixed | `c5bb4ec` | Reading the panel's explanations |
 | 22 | An unread source would have looked empty (an unread refunds table becomes "no refund owed") | Collectors could not tell "not read yet" from "read and empty" | Collectors take a list of pending sources and emit nothing from them | `a6727b9` | Design review before shipping |
-| 23 | `app.rovo` metadata required for `rovo:mcp` from 5 Jan 2027 is rejected by `@forge/manifest` 13.9.1 | Schema lags the documentation | **Open.** Left out with a comment; re-check before submission | `b52e221`, `a698c2d` | Documentation check |
+| 23 | `app.rovo` metadata required for `rovo:mcp` from 5 Jan 2027 is rejected by `@forge/manifest` 13.9.1 | Schema lags the documentation | Resolved 29 Nov: the current schema accepts it and a deploy succeeded (`2cc697b`) | `b52e221`, `a698c2d` | Documentation check |
 | 24 | New apps need a Developer Space, which the CLI cannot create | Platform limitation | Created once in the developer console | `1fb3d02` | Documentation check |
 | 25 | Review round 1 findings (see that entry) | Various | Fixed, except items deliberately deferred (dispute stages, other networks) | `5a97064`, `5783af0`, `8d7605d`, `1e9f426` | Internal and external review |
 | 26 | `Causes` links were stored backwards: INC-1 read "causes DEP-1", and support tickets appeared to cause the incident | Jira's issue-link create call reads opposite to its field names (the `inwardIssue` performs the outward verb) | Links written with the cause as `inwardIssue`; readers follow only "is caused by" | `5783af0` | Reading a live incident's links while fixing review items |
@@ -64,6 +64,22 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 224 unit and validation tests passing | overnight (`a6727b9`) | `npm test` |
 | Review round 1 fixed and verified live: 63 of 63 demo disputes as intended, validation 10/10, all 8 platform checks, the hero flips Fight to Accept, signed webhooks enforced | 27 Nov | `5a97064` to `1e9f426` |
 | 364 unit and validation tests passing | 27 Nov | `npm test` |
+
+---
+
+## M4, part 2: defense pack, command center, MCP guide (29 Nov 2026)
+
+### Built
+- **Defense pack** (`9623f40`): for a dispute Exhibita says to fight, a confirmed panel button builds a Confluence page with the summary, each requirement mapped to its exhibit, every exhibit numbered with its Record or Inference label, source, date and any quote, and a SHA-256 fingerprint of the evidence snapshot. The panel later says whether the evidence still matches the pack. Built only when the verdict allows submission; every value on the page is escaped.
+- **Command center** (`86e0e4a`): the Exhibita page opens on open disputes and money at stake, due this week, overdue, ready to submit, the biggest systemic cause, the next deadlines and why disputes are lost. The queue is read as the user. The dispute-ratio gauge is left out on review advice, since without sales volume it would be invented.
+- **MCP**: `app.rovo` metadata added, which the schema now accepts; `mcp/skill.md` documents the six read-only tools (`2cc697b`).
+
+### Broke, and how it was found
+- The first command-center table put "Accept" beside "Strong" coverage and left the Mastercard dispute's reason blank, which read as contradictions. Accept rows now say the customer is right on a key point, unsupported networks say so, and a strong case the challenge downgraded says that too. Found by looking at the live page.
+
+### Verified live (demo site)
+- Built a defense pack for DSP-63 (Item not received, signed proof of delivery): 3 of 3 required items, four numbered exhibits, fingerprint shown, page linked on the work item.
+- The command center showed 64 open disputes with $8,276.00 at stake, 14 due this week, 12 ready to submit, and INC-1 as the biggest cause (39 disputes, 211 customers not yet disputed).
 
 ---
 
