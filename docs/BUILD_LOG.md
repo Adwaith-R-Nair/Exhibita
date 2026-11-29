@@ -67,6 +67,20 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## M5, part 4: the judge's path from review round 2 (29 Nov 2026)
+
+### Built
+- **"Send a test dispute"** on the setup page (`31e0a6d`). It builds a Stripe-compatible event for a demo customer an incident stopped a refund for, signs it with the site's webhook secret, and hands it to the webhook handler itself, inside the app. Calling the public webhook URL instead would have meant declaring external network access and losing Runs on Atlassian; in-process, the event still goes through the same signature check, validation and queue. Test disputes are recorded so removing the demo removes them.
+- **The panel links straight to the Incidents tab** (`350226d`). The Exhibita page reads its own sub-path through the bridge's `createHistory`, so `.../incidents` opens that tab.
+- **A README quick start that shows the AI in the workflow** (`0b71255`): the hero by order number, the submit gate refusing it, the incident and its actions, the defense pack, a live dispute, and a Rovo section with example questions and the Automation rule as four click steps, since Forge apps cannot ship rules. The spec's statuses now say built, cut or deferred.
+- Smaller, from the judge review: the Fight-to-Accept banner is a discovery rather than a red error, validation suite errors are shown, error messages lose their "Error:" prefix, and the settings for real disputes sit under their own heading.
+
+### Verified live
+- **Development site (with Rovo and the Automation rule):** the test dispute became DSP-65 within seconds. Exhibita put the customer's queued proactive refund on hold with a note (they were one of the 211 queued earlier), and 11 seconds later the Automation rule posted Exhibita Analyst's triage note: Accept, citing the explicit link to INC-1. Signed intake, the double-payment guard and Rovo in the workflow, in one click.
+- **Production (fresh install, no Rovo):** the test dispute became DSDP-64 and recommends Accept, traced to that site's incident and deploy.
+
+---
+
 ## M5, part 3: review round 2 (29 Nov 2026)
 
 Everything since round 1 was reviewed five ways: three independent internal reviews (platform and security, the core under adversarial inputs, a judge's read of the README and interface) and the two external reviewers. Findings and decisions are in [reviews/round-2.md](reviews/round-2.md).

@@ -7,7 +7,7 @@ Round 2 covered everything built since round 1: the incidents page and its bulk 
 
 Every finding was checked against the code before it was accepted. Progress is tracked in [BUILD_LOG.md](../BUILD_LOG.md).
 
-**Status (29 Nov 2026):** sections A, B and C are fixed and verified live on the development site (commits `8fad33c`, `9bb0741`, `5348de5`, `243f4ad`, `48b11a6`; decision D-20). Section D is the next M5 work.
+**Status (29 Nov 2026):** sections A, B and C are fixed and verified live on the development site (commits `8fad33c`, `9bb0741`, `5348de5`, `243f4ad`, `48b11a6`; decision D-20). Section D is done (`31e0a6d`, `350226d`, `0b71255`) except the installation link, which goes in the README once copied from the developer console.
 
 ## What the reviews agreed on
 
@@ -50,7 +50,7 @@ Every finding was checked against the code before it was accepted. Progress is t
 | C1 | The panel's resolvers trusted the work item in their context. | Each call checks the user can see the work item. The validation suite and setup progress require a site admin. |
 | C2 | The incidents page and the related-disputes tool showed disputes, titles and totals from work items the user cannot see. | Only visible disputes, incidents and deploys are listed. When a cluster includes any hidden dispute, its totals are withheld with a note. The customer list never reaches the page, and the tool no longer returns who ran each action. |
 
-### D. The judge's path (next, in M5)
+### D. The judge's path
 - **Install link in the README**, once copied from the developer console.
 - **A live dispute a judge can trigger:** a "Send a test dispute" button that signs a synthetic event and sends it through the real webhook code, so signed intake, the agent's Automation note and the command center update are all visible.
 - **The Automation rule written down** as click steps in the quick start, since rules cannot be shipped in a Forge app.
