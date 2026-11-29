@@ -75,7 +75,7 @@ const STAGE_TEXT: Record<string, string> = {
   refunds: 'Read our refund records',
   settlements: 'Checked our refunds against the processor',
   incidents: 'Read incidents and deploys',
-  policies: 'Reading policies',
+  policies: 'Read the policies',
 };
 
 const EVIDENCE_CHANNEL = 'exhibita-evidence';
@@ -161,7 +161,7 @@ function App() {
       setData(r.view);
       if (!r.result.ok) setPackNote(r.result.reason ?? 'The pack could not be built.');
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -172,13 +172,13 @@ function App() {
   }, []);
 
   const askRovo = (prompt: string) =>
-    rovo.open({ type: 'forge', agentKey: 'exhibita-analyst', agentName: 'Exhibita Analyst', prompt }).catch((e: unknown) => setError(String(e)));
+    rovo.open({ type: 'forge', agentKey: 'exhibita-analyst', agentName: 'Exhibita Analyst', prompt }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   const issueId = data?.state === 'ready' ? data.issueId : null;
 
   useEffect(() => {
     call<PanelState>('getEvaluation')
       .then(setData)
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
   // Evidence arrives source by source; refresh as each one lands (spec 5.3).
@@ -206,7 +206,7 @@ function App() {
     try {
       setData(await call<PanelState>('collectAgain'));
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -273,7 +273,7 @@ function App() {
       </Stack>
 
       {verdict.changed && (
-        <SectionMessage appearance={verdict.recommendation === 'accept' ? 'error' : 'warning'} title={`Changed from ${VERDICT[evaluation.recommendation].text} to ${shown.text}`}>
+        <SectionMessage appearance={verdict.recommendation === 'accept' ? 'discovery' : 'warning'} title={`Changed from ${VERDICT[evaluation.recommendation].text} to ${shown.text}`}>
           <Text>
             The checklist alone said {VERDICT[evaluation.recommendation].text.toLowerCase()}. The challenge found the case against us below.
           </Text>
@@ -357,7 +357,7 @@ function App() {
         <SectionMessage appearance="information" title={`Linked to ${data.linkedIncident}`}>
           <Text>
             An explicit link names {data.linkedIncident} as the cause.{' '}
-            {data.pageUrl ? <Link href={data.pageUrl}>See every dispute and customer it affected</Link> : 'See the Exhibita page under Apps.'}
+            {data.pageUrl ? <Link href={`${data.pageUrl}/incidents`}>See every dispute and customer it affected</Link> : 'See the Exhibita page under Apps.'}
           </Text>
         </SectionMessage>
       )}

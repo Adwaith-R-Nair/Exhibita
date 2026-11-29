@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Button, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text } from '@forge/react';
 import { formatAmount } from '../core/money';
+import { view as bridgeView } from '@forge/bridge';
 import { call } from './call';
 
 interface ClusterView {
@@ -357,6 +358,13 @@ function App() {
   };
   useEffect(() => {
     void load();
+    // The issue panel links straight to the incidents: .../incidents opens that tab.
+    bridgeView
+      .createHistory()
+      .then((history) => {
+        if (history.location.pathname.replace(/\/+$/, '').endsWith('/incidents')) setTab(1);
+      })
+      .catch(() => undefined);
   }, []);
 
   if (error) {
