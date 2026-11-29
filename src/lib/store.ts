@@ -1,7 +1,7 @@
 // Reads and writes the merchant's records in Forge SQL (D-03). Statement shapes and row conversion
 // live in src/core/sources/codec.ts; this file only runs them.
 
-import { sql } from '@forge/sql';
+import { execSql } from './sql';
 import {
   CHARGES,
   CUSTOMERS,
@@ -22,7 +22,7 @@ import type { ChargeRow, OrderRow, OutcomeRow, PriorOrder, ProductRow, RefundRow
 type DbRow = Record<string, unknown>;
 
 async function query(text: string, ...params: unknown[]): Promise<DbRow[]> {
-  const { rows } = await sql.prepare<DbRow>(text).bindParams(...params).execute();
+  const { rows } = await execSql<DbRow>(text, ...params);
   return rows;
 }
 
@@ -32,13 +32,13 @@ export const INSERT_BATCH = 100;
 export async function insertRows<Row>(codec: TableCodec<Row>, rows: readonly Row[]): Promise<number> {
   for (let i = 0; i < rows.length; i += INSERT_BATCH) {
     const { query: text, params } = insertStatement(codec, rows.slice(i, i + INSERT_BATCH));
-    await sql.prepare(text).bindParams(...params).execute();
+    await execSql(text, ...params);
   }
   return rows.length;
 }
 
 export async function setRefundTicket(refundId: string, ticketKey: string): Promise<void> {
-  await sql.prepare('UPDATE refunds SET ticket_key = ? WHERE id = ?').bindParams(ticketKey, refundId).execute();
+  await execSql('UPDATE refunds SET ticket_key = ? WHERE id = ?', ticketKey, refundId);
 }
 
 export async function getOrder(orderId: string): Promise<OrderRow | null> {
@@ -136,7 +136,7 @@ export const TABLES = { CUSTOMERS, PRODUCTS, ORDERS, CHARGES, REFUNDS, IMPACTS, 
 export async function claimDispute(row: { externalId: string; orderId: string | null; customerId: string | null; receivedAt: string }): Promise<boolean> {
   // The issue key starts as a dated "pending" marker, so a claim abandoned by a crash can be taken over.
   const { query: text, params } = insertStatement(DISPUTES, [{ ...row, issueKey: pendingMarker() }]);
-  const res = (await sql.prepare(text).bindParams(...params).execute()) as unknown as { rows?: { affectedRows?: number } };
+  const res = (await execSql(text, ...params)) as unknown as { rows?: { affectedRows?: number } };
   return (res.rows?.affectedRows ?? 0) > 0;
 }
 
@@ -146,7 +146,7 @@ export async function getDisputeClaim(externalId: string): Promise<{ issueKey: s
 }
 
 export async function setDisputeIssue(externalId: string, issueKey: string | null): Promise<void> {
-  await sql.prepare('UPDATE disputes SET issue_key = ? WHERE external_id = ?').bindParams(issueKey, externalId).execute();
+  await execSql('UPDATE disputes SET issue_key = ? WHERE external_id = ?', issueKey, externalId);
 }
 
 export const pendingMarker = (at = Date.now()) => `pending:${at}`;
@@ -159,7 +159,7 @@ export function pendingAge(issueKey: string | null, now = Date.now()): number | 
 
 /** Give up a claim that never got a work item, so a retry can take it. */
 export async function releaseDisputeClaim(externalId: string): Promise<void> {
-  await sql.prepare("DELETE FROM disputes WHERE external_id = ? AND issue_key LIKE 'pending:%'").bindParams(externalId).execute();
+  await execSql("DELETE FROM disputes WHERE external_id = ? AND issue_key LIKE 'pending:%'", externalId);
 }
 
 /** Orders this customer has disputed, from the app's own ledger (never from editable issue properties). */
@@ -175,7 +175,7 @@ const ID_BATCH = 200;
 async function deleteWhereIn(table: string, column: string, ids: readonly string[]): Promise<void> {
   for (let i = 0; i < ids.length; i += ID_BATCH) {
     const batch = ids.slice(i, i + ID_BATCH);
-    if (batch.length > 0) await sql.prepare(`DELETE FROM ${table} WHERE ${column} IN (${placeholders(batch.length)})`).bindParams(...batch).execute();
+    if (batch.length > 0) await execSql(`DELETE FROM ${table} WHERE ${column} IN (${placeholders(batch.length)})`, ...batch);
   }
 }
 
@@ -231,7 +231,7 @@ export async function forgetDisputes(externalIds: readonly string[]): Promise<vo
  */
 export async function clearLegacyDemoTables(): Promise<void> {
   for (const table of ['incident_impacts', 'refunds', 'charges', 'orders', 'products', 'customers', 'outcomes']) {
-    await sql.prepare(`DELETE FROM ${table}`).execute();
+    await execSql(`DELETE FROM ${table}`);
   }
 }
 
@@ -272,10 +272,11 @@ export async function voidRefunds(refundIds: readonly string[], reason: string):
   for (let i = 0; i < refundIds.length; i += ID_BATCH) {
     const batch = refundIds.slice(i, i + ID_BATCH);
     if (batch.length === 0) continue;
-    await sql
-      .prepare(`UPDATE refunds SET status = 'voided', decline_reason = ? WHERE id IN (${placeholders(batch.length)}) AND status IN ('requested', 'approved', 'initiated', 'completed')`)
-      .bindParams(reason, ...batch)
-      .execute();
+    await execSql(
+      `UPDATE refunds SET status = 'voided', decline_reason = ? WHERE id IN (${placeholders(batch.length)}) AND status IN ('requested', 'approved', 'initiated', 'completed')`,
+      reason,
+      ...batch,
+    );
   }
 }
 
@@ -288,10 +289,10 @@ export async function queueProactiveRefunds(
   const now = toSqlTime(new Date().toISOString());
   for (let i = 0; i < orders.length; i += INSERT_BATCH) {
     const batch = orders.slice(i, i + INSERT_BATCH);
-    await sql
-      .prepare(`INSERT IGNORE INTO refund_queue (incident_key, order_id, customer_id, amount, currency, status, queued_at, queued_by, tracking_key) VALUES ${batch.map(() => "(?, ?, ?, ?, ?, 'queued', ?, ?, ?)").join(', ')}`)
-      .bindParams(...batch.flatMap((o) => [incidentKey, o.orderId, o.customer, o.amount, o.currency, now, queuedBy, trackingKey]))
-      .execute();
+    await execSql(
+      `INSERT IGNORE INTO refund_queue (incident_key, order_id, customer_id, amount, currency, status, queued_at, queued_by, tracking_key) VALUES ${batch.map(() => "(?, ?, ?, ?, ?, 'queued', ?, ?, ?)").join(', ')}`,
+      ...batch.flatMap((o) => [incidentKey, o.orderId, o.customer, o.amount, o.currency, now, queuedBy, trackingKey]),
+    );
   }
 }
 

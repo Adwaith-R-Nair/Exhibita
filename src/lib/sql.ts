@@ -1,6 +1,7 @@
 // Forge SQL schema and migrations (D-03). Migrations are append-only: never edit one that has shipped.
 
 import { migrationRunner, sql } from '@forge/sql';
+import { withSchema } from '../core/schema-retry';
 
 const MIGRATIONS: ReadonlyArray<readonly [name: string, ddl: string]> = [
   [
@@ -167,14 +168,30 @@ export async function runMigrations(): Promise<string[]> {
   return applied.map((m) => m.name);
 }
 
+/**
+ * Every query goes through here. If the install event that runs the migrations has not arrived yet, a
+ * missing table runs them and the query is retried once (core/schema-retry).
+ */
+export async function execSql<Row = Record<string, unknown>>(text: string, ...params: unknown[]): Promise<{ rows: Row[] }> {
+  return withSchema(async () => {
+    const statement = sql.prepare<Row>(text);
+    const result = await (params.length > 0 ? statement.bindParams(...params) : statement).execute();
+    return result as unknown as { rows: Row[] };
+  }, runMigrations);
+}
+
 export async function audit(actor: string, action: string, issueKey: string | null, detail: unknown = null): Promise<void> {
-  await sql
-    .prepare('INSERT INTO audit_log (at, actor, action, issue_key, detail) VALUES (?, ?, ?, ?, ?)')
-    .bindParams(new Date().toISOString().slice(0, 23).replace('T', ' '), actor, action, issueKey, JSON.stringify(detail))
-    .execute();
+  await execSql(
+    'INSERT INTO audit_log (at, actor, action, issue_key, detail) VALUES (?, ?, ?, ?, ?)',
+    new Date().toISOString().slice(0, 23).replace('T', ' '),
+    actor,
+    action,
+    issueKey,
+    JSON.stringify(detail),
+  );
 }
 
 export async function recentAudit(limit = 5): Promise<unknown[]> {
-  const { rows } = await sql.prepare(`SELECT id, at, actor, action, issue_key FROM audit_log ORDER BY id DESC LIMIT ${Math.max(1, Math.min(limit, 50))}`).execute();
+  const { rows } = await execSql(`SELECT id, at, actor, action, issue_key FROM audit_log ORDER BY id DESC LIMIT ${Math.max(1, Math.min(limit, 50))}`);
   return rows as unknown[];
 }
