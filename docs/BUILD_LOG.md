@@ -79,6 +79,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 ### Verified live
 - **Development site (with Rovo and the Automation rule):** the test dispute became DSP-65 within seconds. Exhibita put the customer's queued proactive refund on hold with a note (they were one of the 211 queued earlier), and 11 seconds later the Automation rule posted Exhibita Analyst's triage note: Accept, citing the explicit link to INC-1. Signed intake, the double-payment guard and Rovo in the workflow, in one click.
 - **Production (fresh install, no Rovo):** the test dispute became DSDP-64 and recommends Accept, traced to that site's incident and deploy.
+- 433 tests pass (the three new ones cover the test-dispute event).
 
 ---
 

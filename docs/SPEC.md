@@ -8,7 +8,7 @@ Status: v2.3 of the spec, 29 Nov 2026, after review round 2 ([reviews/round-2.md
 
 ## 1. The problem
 
-A customer tells their bank they never got what they paid for. The merchant now has a fixed window, often 7 to 20 days depending on the processor, to send evidence or lose the money plus a dispute fee. Every lost dispute also counts toward the card networks' dispute-ratio monitoring, and crossing those thresholds brings fines and higher processing costs.
+A customer tells their bank they never got what they paid for. The merchant now has a fixed window, set by the processor, to send evidence or lose the money plus a dispute fee. Every lost dispute also counts toward the card networks' dispute-ratio monitoring.
 
 The evidence that wins or loses a dispute is already inside the company, just scattered:
 
