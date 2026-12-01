@@ -156,6 +156,13 @@ describe('not as described (Visa 13.3)', () => {
     expect(completed.recommendation).toBe('fight');
   });
 
+  it('says why it would fight in plain words, with the network code left out of the sentence', () => {
+    const r = evaluateDispute(dispute('visa-13.6', 249), [refundEv('completed-before-dispute', 're_1', 24_900)]);
+    expect(r.recommendation).toBe('fight');
+    expect(r.why).toBe('Every required item for "Credit not processed" is backed by evidence (1 of 1).');
+    expect(r.why).not.toMatch(/Visa/);
+  });
+
   it('marks a requirement contradicted when evidence points both ways (validation case 5)', () => {
     const r = evaluateDispute(dispute('visa-13.3', 80), [
       ev('product-description', 'matches-delivered', 'CONF-7'),

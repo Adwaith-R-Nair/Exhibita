@@ -131,7 +131,7 @@ export function triage(checks: readonly CheckResult[], reason: Reason): { recomm
   const required = checks.filter((c) => c.required);
   const unmet = required.filter((c) => c.status !== 'met');
   if (unmet.length === 0) {
-    return { recommendation: 'fight', why: `All ${required.length} required items for ${reason.code} are backed by evidence.` };
+    return { recommendation: 'fight', why: `Every required item for "${reason.label}" is backed by evidence (${required.length} of ${required.length}).` };
   }
   if (unmet.length === required.length && unmet.every((c) => c.status === 'missing')) {
     return { recommendation: 'investigate', why: `Insufficient evidence: nothing found yet for ${list(unmet)}.` };

@@ -78,9 +78,18 @@ describe.each([1, 42, 20261126])('the demo story, seed %i', (seed) => {
       return finalVerdict(evaluation, challengeDispute(hero.dispute, evidence, evaluation)).recommendation;
     };
     const refundsRead = COLLECT_SOURCES.indexOf('refunds') + 1;
+    const settlementsRead = COLLECT_SOURCES.indexOf('settlements') + 1;
     expect(at(refundsRead)).toBe('fight');
-    expect(at(refundsRead + 1)).toBe('accept');
+    // Everything the checklist reads is in before the processor check, so Fight is the complete checklist's answer.
+    expect(at(settlementsRead - 1)).toBe('fight');
+    expect(at(settlementsRead)).toBe('accept');
     expect(at(COLLECT_SOURCES.length)).toBe('accept');
+  });
+
+  it('reads every source a rubric uses before the processor check', () => {
+    const checklist: CollectSource[] = ['order', 'tickets', 'refunds', 'policies'];
+    const settlements = COLLECT_SOURCES.indexOf('settlements');
+    for (const s of checklist) expect(COLLECT_SOURCES.indexOf(s)).toBeLessThan(settlements);
   });
 
   it('clusters exactly 38 disputes under the refund incident and its deploy', () => {

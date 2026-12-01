@@ -297,9 +297,10 @@ export interface PriorOrder {
 }
 
 /** The systems a dispute's evidence is read from, in the order the live collector reads them. */
-export const COLLECT_SOURCES = ['order', 'tickets', 'refunds', 'settlements', 'incidents', 'policies'] as const;
-// settlements: the processor's view of refunds (charges.amountRefunded), read after the merchant's own
-// refund records so the panel shows the checklist first and then the reconciliation (review D1).
+export const COLLECT_SOURCES = ['order', 'tickets', 'refunds', 'policies', 'settlements', 'incidents'] as const;
+// settlements: the processor's view of refunds (charges.amountRefunded), read after every source the
+// checklist uses (order, tickets, refunds, policies), so the panel shows the complete checklist's answer
+// first and then the reconciliation against it (review D1).
 export type CollectSource = (typeof COLLECT_SOURCES)[number];
 
 export interface CollectInput {
