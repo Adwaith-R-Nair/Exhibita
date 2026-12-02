@@ -56,10 +56,10 @@ If you skip Confluence, setup tells you to install it.
 
 **Rovo.** Rovo is not included on free Cloud developer sites; on a site with Rovo:
 - In the evidence panel, **Ask Rovo to argue the cardholder's side** and **Ask Rovo to explain this recommendation** open Exhibita Analyst on that dispute.
-- In Rovo chat, choose **Exhibita Analyst** and ask, for example: "Which disputes are due this week with weak evidence?", "Why are we losing Item not received disputes?", or "Which other disputes share the root cause of DSP-12?" (use the key of the ORD-10001 dispute on your site). Good answers cite exhibits by letter, label inferences, name disputes by key, and never give a chance of winning.
+- In Rovo chat, choose **Exhibita Analyst** and ask, for example: "Which disputes are due this week with weak evidence?", "Why are we losing Item not received disputes?", or "Which other disputes share the root cause of DSP-12?" (use the key of the ORD-10001 dispute on your site). Good answers cite exhibits by letter, label inferences, name disputes by key, and never give a win probability or odds.
 - **Triage every new dispute (Automation, about two minutes, once):** in the Disputes project, open **Project settings**, then **Automation**, and create a rule:
   1. Trigger: **Work item created**. If Jira asks who can trigger the rule, include apps, because Exhibita creates the disputes.
-  2. Action: **Use agent**, choose **Exhibita Analyst**, with a prompt such as: "Triage the new card dispute {{issue.key}}. Give Exhibita's recommendation, why, the exhibits that support it by letter, and the strongest point against us. Never give a chance of winning."
+  2. Action: **Use agent**, choose **Exhibita Analyst**, with a prompt such as: "Triage the new card dispute {{issue.key}}. Give Exhibita's recommendation, why, the exhibits that support it by letter, and the strongest point against us. Never give a win probability or odds."
   3. Action: **Comment on work item**, internal only, with `Exhibita Analyst triage (AI generated; check each cited exhibit in the Exhibita panel): {{agentResponse}}`.
   4. Turn the rule on. The first time, Jira asks a site admin to connect Automation to Rovo.
 
