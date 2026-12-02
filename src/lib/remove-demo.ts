@@ -24,6 +24,9 @@ import { clearLegacyDemoTables, deleteDemoRows, forgetDisputes, ledgerIdsForIssu
 
 const DELETES_PER_CALL = 20;
 const SWEEP_CURSOR_KEY = 'demo:remove-cursor';
+/** How far the removal's last part has got: each phase is its own call, so none outlasts one request. */
+const PHASE_KEY = 'demo:remove-phase';
+type Phase = { at: 'projects'; next: number } | { at: 'rows' };
 
 export interface RemoveProgress {
   status: 'idle' | 'running' | 'done';
@@ -86,15 +89,28 @@ export async function removeDemoStep(): Promise<RemoveProgress> {
     await kvs.set(SWEEP_CURSOR_KEY, page.nextCursor);
     return { status: 'running', message: 'Removing stored demo records' };
   }
-  await kvs.delete(SWEEP_CURSOR_KEY);
+  const phase = await kvs.get<Phase>(PHASE_KEY);
+  if (!phase) {
+    await kvs.delete(SWEEP_CURSOR_KEY);
+    // 3. Intake markers, so the same demo disputes can be taken in again later.
+    await Promise.all(demoIds.map((id) => kvs.delete(`intake:${id}`)));
+    await kvs.set(PHASE_KEY, { at: 'projects', next: 0 } satisfies Phase);
+    return { status: 'running', message: 'Removed stored demo records' };
+  }
 
-  // 3. Intake markers, so the same demo disputes can be taken in again later.
-  for (const id of demoIds) await kvs.delete(`intake:${id}`);
-
-  // 4. Projects and the space setup created. Demo content in projects setup did not create is limited
-  //    to the disputes, handled in step 1.
-  for (const key of state.createdProjects) await deleteDemoProject(key);
-  if (state.createdSpace) await trashSpace(state.createdSpace);
+  // 4. Projects and the space setup created, one per call (deleting one is idempotent). Demo content in
+  //    projects setup did not create is limited to the disputes, handled in step 1.
+  if (phase.at === 'projects') {
+    const key = state.createdProjects[phase.next];
+    if (key !== undefined) {
+      await deleteDemoProject(key);
+      await kvs.set(PHASE_KEY, { at: 'projects', next: phase.next + 1 } satisfies Phase);
+      return { status: 'running', message: `Removed project ${key}` };
+    }
+    if (state.createdSpace) await trashSpace(state.createdSpace);
+    await kvs.set(PHASE_KEY, { at: 'rows' } satisfies Phase);
+    return { status: 'running', message: 'Removed the demo projects' };
+  }
 
   // 5. The demo's own SQL rows, by id, and the ledger entries for its disputes.
   await deleteDemoRows({
@@ -108,6 +124,7 @@ export async function removeDemoStep(): Promise<RemoveProgress> {
   });
   await clearSources();
   await clearSeedState();
+  await kvs.delete(PHASE_KEY);
   const removed = [...state.createdProjects, ...(state.createdSpace ? [`space ${state.createdSpace}`] : [])];
   return { status: 'done', message: removed.length ? `Removed ${removed.join(', ')} and the demo records.` : 'Removed the demo records.' };
 }
