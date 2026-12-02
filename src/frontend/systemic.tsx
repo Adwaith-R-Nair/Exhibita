@@ -84,7 +84,10 @@ function ChainNode({ big, small, emphasis = false }: { big: string[]; small: Rea
             {b}
           </Heading>
         ))}
-        <Text color="color.text.subtle">{small}</Text>
+        {/* A capped width wraps a long title inside its node, so the four nodes stay on one row. */}
+        <Box xcss={{ maxWidth: '240px' }}>
+          <Text color="color.text.subtle">{small}</Text>
+        </Box>
       </Stack>
     </Box>
   );
