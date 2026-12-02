@@ -220,6 +220,12 @@ export async function ledgerIssues(externalIds: readonly string[]): Promise<{ ex
   return out;
 }
 
+/** Ledger dispute ids that start with a prefix, such as the setup page's test disputes. */
+export async function ledgerIdsWithPrefix(prefix: string): Promise<string[]> {
+  const rows = await query(`SELECT external_id FROM disputes WHERE external_id LIKE ?`, `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  return rows.map((r) => String(r.external_id));
+}
+
 /** Drop ledger entries for disputes whose work items were deleted. */
 export async function forgetDisputes(externalIds: readonly string[]): Promise<void> {
   await deleteWhereIn('disputes', 'external_id', externalIds);

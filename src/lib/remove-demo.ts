@@ -19,7 +19,8 @@ import { trashSpace } from './confluence';
 import { JiraError } from './jira';
 import { deleteDemoProject } from './jira-setup';
 import { clearSeedState, getSeedState, type SeedState } from './seed';
-import { clearLegacyDemoTables, deleteDemoRows, forgetDisputes, ledgerIssues } from './store';
+import { TEST_DISPUTE_PREFIX } from '../core/intake/test-event';
+import { clearLegacyDemoTables, deleteDemoRows, forgetDisputes, ledgerIdsWithPrefix, ledgerIssues } from './store';
 
 const DELETES_PER_CALL = 20;
 const SWEEP_CURSOR_KEY = 'demo:remove-cursor';
@@ -46,8 +47,10 @@ export async function removeDemoStep(): Promise<RemoveProgress> {
       const n = normalizeDisputeEvent(d.payload);
       return n.ok ? [n.dispute.externalId] : [];
     }),
-    // Test disputes sent from the setup page are part of the demo too.
+    // Test disputes sent from the setup page are part of the demo too: the ones setup recorded, and any
+    // left in the ledger by an earlier run (test ids are only ever made by the setup page's button).
     ...(state.testDisputes ?? []),
+    ...(await ledgerIdsWithPrefix(TEST_DISPUTE_PREFIX)),
   ];
   const demoIdSet = new Set(demoIds);
 
