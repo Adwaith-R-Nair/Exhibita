@@ -118,11 +118,23 @@ const byTimeThenKey = <T>(at: (x: T) => string, key: (x: T) => string) => (a: T,
   Date.parse(at(a)) - Date.parse(at(b)) || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
 
 /** The customer's tickets, plus the incident each refund is linked to through a ticket about it. */
+/**
+ * The JQL clause for a source project, by its current id. A key can still resolve to a deleted project that
+ * once held it: after the demo was removed and set up again, the app's search read "SUP" as the old,
+ * deleted project and found no tickets, while the same search as a user found them. Falls back to the key.
+ */
+async function projectClause(key: string): Promise<string> {
+  const res = await api.asApp().requestJira(route`/rest/api/3/project/${key}`);
+  if (!res.ok) return `project = ${quote(key)}`;
+  const { id } = (await res.json()) as { id?: string };
+  return id && /^\d+$/.test(id) ? `project = ${id}` : `project = ${quote(key)}`;
+}
+
 async function readTickets(sources: SourcesConfig, customerId: string, base: string | null): Promise<{ tickets: ObservedTicket[]; incidentByRefund: Map<string, string> }> {
   const incidentByRefund = new Map<string, string>();
   if (!sources.ticketProjectKey) return { tickets: [], incidentByRefund };
   const issues = await search(
-    `project = ${quote(sources.ticketProjectKey)} AND issue.property[${TICKET_PROPERTY}].customerId = ${quote(customerId)} ORDER BY created ASC`,
+    `${await projectClause(sources.ticketProjectKey)} AND issue.property[${TICKET_PROPERTY}].customerId = ${quote(customerId)} ORDER BY created ASC`,
     ['description', 'comment', 'created', 'issuelinks'],
     [TICKET_PROPERTY],
   );
@@ -142,7 +154,7 @@ async function readTickets(sources: SourcesConfig, customerId: string, base: str
 
 async function readIncidents(sources: SourcesConfig, base: string | null): Promise<(Omit<ObservedIncident, 'link'>)[]> {
   if (!sources.incidentProjectKey) return [];
-  const issues = await search(`project = ${quote(sources.incidentProjectKey)} ORDER BY created ASC`, ['summary', 'issuelinks'], [INCIDENT_PROPERTY]);
+  const issues = await search(`${await projectClause(sources.incidentProjectKey)} ORDER BY created ASC`, ['summary', 'issuelinks'], [INCIDENT_PROPERTY]);
   return issues.flatMap((issue) => {
     const prop = issue.properties?.[INCIDENT_PROPERTY] as IncidentProperty | undefined;
     if (!prop) return [];
