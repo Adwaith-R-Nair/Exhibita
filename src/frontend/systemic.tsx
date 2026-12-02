@@ -1,5 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Box, Button, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text } from '@forge/react';
+import ForgeReconciler, {
+  Box,
+  Button,
+  DynamicTable,
+  Heading,
+  Inline,
+  Link,
+  Lozenge,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+  ModalTransition,
+  SectionMessage,
+  Spinner,
+  Stack,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Text,
+} from '@forge/react';
 import { formatAmount } from '../core/money';
 import { view as bridgeView } from '@forge/bridge';
 import { call } from './call';
@@ -37,10 +59,63 @@ const money = formatAmount;
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <Stack space="space.025">
-      <Text weight="bold">{value}</Text>
+    <Stack space="space.050">
+      <Heading size="large">{value}</Heading>
       <Text color="color.text.subtle">{label}</Text>
     </Stack>
+  );
+}
+
+const NODE = { borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'radius.medium', padding: 'space.200' } as const;
+
+/** One link in the causal chain: big identifiers or numbers, and at most one short line under them. */
+function ChainNode({ big, small, emphasis = false }: { big: string[]; small: React.ReactNode; emphasis?: boolean }) {
+  return (
+    <Box
+      xcss={
+        emphasis
+          ? { ...NODE, borderColor: 'color.border.bold', borderWidth: 'border.width.selected', backgroundColor: 'color.background.neutral' }
+          : NODE
+      }
+    >
+      <Stack space="space.150">
+        {big.map((b) => (
+          <Heading key={b} size="xxlarge">
+            {b}
+          </Heading>
+        ))}
+        <Text color="color.text.subtle">{small}</Text>
+      </Stack>
+    </Box>
+  );
+}
+
+const Arrow = () => <Heading size="xxlarge">→</Heading>;
+
+/**
+ * The deploy, the incident it caused, the disputes so far and the customers still owed, left to right.
+ * Every link in it is an explicit Jira link; the card says so above. Money only where it is the point.
+ */
+function Chain({ view }: { view: ClusterView }) {
+  const { cluster, blast, labels } = view;
+  return (
+    <Inline space="space.150" alignBlock="center" shouldWrap>
+      {cluster.deployKey && (
+        <>
+          <ChainNode big={[cluster.deployKey]} small={<Link href={browse(cluster.deployKey)}>{view.deployTitle ?? 'Open the deploy'}</Link>} />
+          <Arrow />
+        </>
+      )}
+      <ChainNode big={[cluster.incidentKey]} small={<Link href={browse(cluster.incidentKey)}>{view.incidentTitle ?? 'Open the incident'}</Link>} />
+      {!view.totalsWithheld && (
+        <>
+          <Arrow />
+          <ChainNode big={[`${blast.disputesSoFar} disputes`, labels.cost]} small={`including dispute fees (${labels.disputed} disputed)`} />
+          <Arrow />
+          <ChainNode big={[`${blast.customersNotYetDisputed} customers`, `owed ${labels.owed}`]} small="have not disputed yet" emphasis />
+        </>
+      )}
+    </Inline>
   );
 }
 
@@ -82,14 +157,36 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
     }
   };
 
-  const CONFIRM = {
+  // Each confirmation leads with its consequence in one sentence, then the detail.
+  const CONFIRM: Record<'accept' | 'refunds' | 'bug', { title: string; lead: string; detail: string; go: string }> = {
     accept:
       view.openToAccept > 0
-        ? `Accepts ${view.openToAccept} open disputes as you, posts the reason on each, cancels the refunds still owed on those payments and takes them out of the proactive refund queue, so no customer is paid twice. A dispute whose refund has reached the card since, or that was already submitted, is left for you to decide. Accepting a dispute cannot be undone at the processor.`
-        : `Cancels ${view.pendingRepairs} refunds still owed on disputes that were already accepted, so no customer is paid twice when refunds are replayed.`,
-    refunds: `Adds ${blast.customersNotYetDisputed} customers (${view.labels.owed}) to the proactive refund queue for the payments team, opens one tracking work item, and cancels their stuck refunds, which the queued refunds replace. Exhibita does not move money.`,
-    bug: `Creates a bug on ${cluster.deployKey ?? incidentKey}: "${plan.costBug.summary}", with the cost breakdown, linked to the incident.`,
-  } as const;
+        ? {
+            title: `Accept ${view.openToAccept} disputes?`,
+            lead: `Accepting returns each customer's money. Exhibita cancels the ${stuck} stuck refunds on those payments, so no customer is paid twice.`,
+            detail:
+              'They are accepted as you, with the reason posted on each, and taken out of the proactive refund queue. A dispute whose refund has reached the card since, or that was already submitted, is left for you to decide. Accepting a dispute cannot be undone at the processor.',
+            go: 'Accept them',
+          }
+        : {
+            title: `Cancel ${view.pendingRepairs} refunds still owed?`,
+            lead: `These disputes were already accepted. Exhibita cancels the ${view.pendingRepairs} refunds still owed on them, so no customer is paid twice.`,
+            detail: 'Only refunds that have not reached the card are cancelled.',
+            go: 'Cancel them',
+          },
+    refunds: {
+      title: `Queue refunds for ${blast.customersNotYetDisputed} customers?`,
+      lead: `Adds ${blast.customersNotYetDisputed} customers (${view.labels.owed}) to the proactive refund queue for the payments team. Exhibita does not move money.`,
+      detail: 'It opens one tracking work item and cancels their stuck refunds, which the queued refunds replace.',
+      go: 'Queue them',
+    },
+    bug: {
+      title: `File the cost bug on ${cluster.deployKey ?? incidentKey}?`,
+      lead: `"${plan.costBug.summary}"`,
+      detail: 'Creates a bug with the cost breakdown, linked to the incident.',
+      go: 'File it',
+    },
+  };
 
   const shown = view.disputes.slice(0, 12);
   return (
@@ -116,14 +213,8 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
             <Text>{`This incident includes ${view.hiddenFromYou} disputes you do not have access to in Jira, so the cluster's totals are not shown to you. Actions you take apply only to the disputes you can see.`}</Text>
           </SectionMessage>
         )}
-        {!view.totalsWithheld && (
-          <Inline space="space.400" shouldWrap>
-            <Stat value={`${blast.disputesSoFar} disputes`} label={`${view.labels.disputed} disputed`} />
-            <Stat value={view.labels.cost} label="cost so far, with dispute fees" />
-            <Stat value={`${blast.customersNotYetDisputed} customers`} label={`not disputed yet, owed ${view.labels.owed}`} />
-            <Stat value={`about ${blast.analystHoursSavedByBulkAccept} hours`} label="of analyst time saved by accepting together" />
-          </Inline>
-        )}
+        <Chain view={view} />
+        {!view.totalsWithheld && <Stat value={`about ${blast.analystHoursSavedByBulkAccept} hours`} label="of analyst time saved by accepting together" />}
 
         <Text>
           {shown.map((d, i) => (
@@ -137,21 +228,35 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
           {view.hiddenFromYou ? `, plus ${view.hiddenFromYou} you do not have access to` : ''}
         </Text>
 
-        {confirm && (
-          <SectionMessage appearance="warning" title="Please confirm">
-            <Text>{CONFIRM[confirm.action]}</Text>
-            <Inline space="space.100">
-              <Button appearance="primary" onClick={() => run(confirm.action)}>
-                Confirm
-              </Button>
-              <Button appearance="subtle" onClick={() => setConfirm(null)}>
-                Cancel
-              </Button>
-            </Inline>
-          </SectionMessage>
+        <ModalTransition>
+          {confirm && (
+            <Modal onClose={() => setConfirm(null)}>
+              <ModalHeader>
+                <ModalTitle>{CONFIRM[confirm.action].title}</ModalTitle>
+              </ModalHeader>
+              <ModalBody>
+                <Stack space="space.150">
+                  <Text weight="bold">{CONFIRM[confirm.action].lead}</Text>
+                  <Text>{CONFIRM[confirm.action].detail}</Text>
+                </Stack>
+              </ModalBody>
+              <ModalFooter>
+                <Button appearance="subtle" onClick={() => setConfirm(null)}>
+                  Cancel
+                </Button>
+                <Button appearance="primary" onClick={() => run(confirm.action)}>
+                  {CONFIRM[confirm.action].go}
+                </Button>
+              </ModalFooter>
+            </Modal>
+          )}
+        </ModalTransition>
+        {busy && (
+          <Inline space="space.100" alignBlock="center">
+            <Spinner label={busy} />
+            <Heading size="medium">{busy}</Heading>
+          </Inline>
         )}
-        {busy && <Spinner label={busy} />}
-        {busy && <Text>{busy}</Text>}
         {skipped.length > 0 && (
           <SectionMessage appearance="warning" title={`${skipped.length} ${skipped.length === 1 ? 'dispute was' : 'disputes were'} left for you to decide`}>
             {skipped.map((s) => (
@@ -172,7 +277,7 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
         <Inline space="space.100" shouldWrap>
           {view.openToAccept > 0 ? (
             <Button appearance="primary" isDisabled={!!busy} onClick={() => setConfirm({ incidentKey, action: 'accept' })}>
-              {`Accept ${view.openToAccept} disputes and cancel ${stuck} stuck refunds`}
+              {`Accept ${view.openToAccept} disputes`}
             </Button>
           ) : view.pendingRepairs > 0 ? (
             <Button appearance="primary" isDisabled={!!busy} onClick={() => setConfirm({ incidentKey, action: 'accept' })}>
@@ -188,7 +293,7 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
             </Inline>
           ) : (
             <Button isDisabled={!!busy || blast.customersNotYetDisputed === 0} onClick={() => setConfirm({ incidentKey, action: 'refunds' })}>
-              {`Queue proactive refunds for ${blast.customersNotYetDisputed} customers`}
+              {`Queue ${blast.customersNotYetDisputed} refunds`}
             </Button>
           )}
           {actions.costBug ? (
@@ -198,7 +303,7 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
             </Inline>
           ) : (
             <Button isDisabled={!!busy} onClick={() => setConfirm({ incidentKey, action: 'bug' })}>
-              {`File the cost bug on ${cluster.deployKey ?? incidentKey}`}
+              File cost bug
             </Button>
           )}
         </Inline>
