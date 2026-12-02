@@ -211,6 +211,8 @@ interface SentTestDispute {
   orderId: string;
   amount: number;
   currency: string;
+  /** The incident this customer's proactive refund was queued after, if one was queued. */
+  queuedAfter: string | null;
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -221,6 +223,7 @@ function TestDispute() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<SentTestDispute | null>(null);
   const [issueKey, setIssueKey] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState<number | null>(null);
   const [waitedOut, setWaitedOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -229,14 +232,18 @@ function TestDispute() {
     setError(null);
     setSent(null);
     setIssueKey(null);
+    setSeconds(null);
     setWaitedOut(false);
+    const clicked = Date.now();
     try {
       const s = await call<SentTestDispute>('sendTestDispute');
       setSent(s);
-      for (let i = 0; i < 20; i += 1) {
-        await pause(3000);
+      // Every second for the first half minute, so the time shown is close to when the work item appeared.
+      while (Date.now() - clicked < 60_000) {
+        await pause(Date.now() - clicked < 30_000 ? 1000 : 3000);
         const status = await call<{ issueKey: string | null }>('testDisputeStatus', { externalId: s.externalId });
         if (status.issueKey) {
+          setSeconds(Math.round((Date.now() - clicked) / 1000));
           setIssueKey(status.issueKey);
           return;
         }
@@ -253,7 +260,7 @@ function TestDispute() {
     <Stack space="space.100">
       <Heading size="medium">Try a live dispute</Heading>
       <Text>
-        Sends a new Visa "credit not processed" dispute for a demo customer whose refund an incident stopped. It is signed with this site's webhook secret and goes through the same code
+        Sends a new "credit not processed" dispute for a demo customer whose refund an incident stopped. It is signed with this site's webhook secret and goes through the same code
         as a processor's webhook: signature check, validation, the queue, a new work item, evidence collection and any Automation rule. It runs inside Exhibita, so nothing leaves Atlassian.
       </Text>
       <Box>
@@ -263,10 +270,13 @@ function TestDispute() {
       </Box>
       {busy && <Spinner label="Sending a test dispute" />}
       {sent && (
-        <Text>{`Sent ${sent.externalId} for order ${sent.orderId}. The webhook verified the signature and queued it.`}</Text>
+        <Stack space="space.050">
+          <Text>{`Sent ${sent.externalId} for order ${sent.orderId}. The webhook verified the signature and queued it.`}</Text>
+          {sent.queuedAfter && <Text>{`This customer is one of those queued for a proactive refund after ${sent.queuedAfter}.`}</Text>}
+        </Stack>
       )}
       {issueKey && (
-        <SectionMessage appearance="success" title={`Created ${issueKey}`}>
+        <SectionMessage appearance="success" title={`Jira case appeared as ${issueKey} after ${seconds} seconds`}>
           <Text>
             <Link href={`/browse/${issueKey}`}>{`Open ${issueKey}`}</Link>
             {' and its Exhibita evidence panel to see what Exhibita found. This customer was hit by the same incident as the cluster on the Exhibita page, so the dispute traces to it. If you added the Automation rule in the quick start, Exhibita Analyst posts a cited internal note within a minute.'}

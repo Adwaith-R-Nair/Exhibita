@@ -329,11 +329,18 @@ export async function cancelQueuedRefunds(orderIds: readonly string[]): Promise<
  * Hold a queued proactive refund when its customer disputes after all: paying it and losing or accepting
  * the dispute would pay twice. Returns true when a queued refund was held.
  */
-export async function holdQueuedRefund(orderId: string): Promise<boolean> {
+/** The incident this order's proactive refund is queued for, if one is queued. Read only. */
+export async function queuedRefundIncident(orderId: string): Promise<string | null> {
+  const [row] = await query("SELECT incident_key FROM refund_queue WHERE order_id = ? AND status = 'queued'", orderId);
+  return row ? String(row.incident_key) : null;
+}
+
+/** Hold this order's queued proactive refund, if it has one. Returns the incident it was queued for. */
+export async function holdQueuedRefund(orderId: string): Promise<{ incidentKey: string } | null> {
   const held = await query("SELECT incident_key FROM refund_queue WHERE order_id = ? AND status = 'queued'", orderId);
-  if (held.length === 0) return false;
+  if (held.length === 0) return null;
   await execSql("UPDATE refund_queue SET status = 'held' WHERE order_id = ? AND status = 'queued'", orderId);
-  return true;
+  return { incidentKey: String(held[0]!.incident_key) };
 }
 
 /**

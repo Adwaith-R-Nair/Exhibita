@@ -11,7 +11,7 @@ import type { WebTriggerRequest } from '@forge/api';
 import { signPayload } from '../core/intake/signature';
 import { buildTestDisputeEvent } from '../core/intake/test-event';
 import { handleIntake } from '../intake/webtrigger';
-import { getDisputeClaim, pendingAge, testDisputeCandidate } from '../lib/store';
+import { getDisputeClaim, pendingAge, queuedRefundIncident, testDisputeCandidate } from '../lib/store';
 import { createServiceProject, ensureProjectRoles, findProject, JiraError } from '../lib/jira';
 import { runValidationSuite } from '../core/validation/suite';
 import { checkDemo } from '../lib/demo-check';
@@ -148,6 +148,8 @@ resolver.define('sendTestDispute', async ({ context }) => {
   if (state?.status !== 'done') throw new Error('Set up demo data first: the test dispute is for one of its orders.');
   const order = await testDisputeCandidate();
   if (!order) throw new Error('Every demo order hit by an incident already has a dispute. Remove demo data and set it up again for a fresh one.');
+  // Read before intake runs, since intake puts a queued refund on hold.
+  const queuedAfter = await queuedRefundIncident(order.orderId);
   const secret = (await getWebhookSecret()) ?? (await rotateWebhookSecret());
   const now = Math.floor(Date.now() / 1000);
   const { externalId, payload } = buildTestDisputeEvent(order, now, `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`);
@@ -157,7 +159,7 @@ resolver.define('sendTestDispute', async ({ context }) => {
   if (outputKey !== 'queued') throw new Error(`The webhook refused the test dispute (${outputKey}).`);
   await recordTestDispute(externalId);
   await audit(context.accountId ?? 'unknown', 'test-dispute', null, { externalId, orderId: order.orderId }).catch(() => undefined);
-  return { externalId, orderId: order.orderId, amount: order.amount, currency: order.currency };
+  return { externalId, orderId: order.orderId, amount: order.amount, currency: order.currency, queuedAfter };
 });
 
 /** The work item a test dispute became, once intake has created it. */

@@ -6,6 +6,12 @@ import ForgeReconciler, {
   Inline,
   Link,
   Lozenge,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+  ModalTransition,
   ProgressTracker,
   SectionMessage,
   Spinner,
@@ -432,23 +438,29 @@ function App() {
       )}
       {verdict.canSubmit && (!data.pack || !data.pack.matches) && (
         <Box>
-          {confirmPack ? (
-            <SectionMessage appearance="information" title="Build the defense pack?">
-              <Text>Creates a Confluence page with every exhibit numbered and sourced and a fingerprint of the evidence, links it on this work item, and adds a comment.</Text>
-              <Inline space="space.100">
-                <Button appearance="primary" onClick={buildPack}>
-                  Build it
-                </Button>
-                <Button appearance="subtle" onClick={() => setConfirmPack(false)}>
-                  Cancel
-                </Button>
-              </Inline>
-            </SectionMessage>
-          ) : (
-            <Button appearance="primary" isDisabled={busy} onClick={() => setConfirmPack(true)}>
-              Build the defense pack
-            </Button>
-          )}
+          <Button appearance="primary" isDisabled={busy} onClick={() => setConfirmPack(true)}>
+            Build the defense pack
+          </Button>
+          <ModalTransition>
+            {confirmPack && (
+              <Modal onClose={() => setConfirmPack(false)}>
+                <ModalHeader>
+                  <ModalTitle>Build the defense pack?</ModalTitle>
+                </ModalHeader>
+                <ModalBody>
+                  <Text>Creates a Confluence page with every exhibit numbered and sourced and a fingerprint of the evidence, links it on this work item, and adds a comment.</Text>
+                </ModalBody>
+                <ModalFooter>
+                  <Button appearance="subtle" onClick={() => setConfirmPack(false)}>
+                    Cancel
+                  </Button>
+                  <Button appearance="primary" onClick={buildPack}>
+                    Build it
+                  </Button>
+                </ModalFooter>
+              </Modal>
+            )}
+          </ModalTransition>
         </Box>
       )}
       {packNote && (

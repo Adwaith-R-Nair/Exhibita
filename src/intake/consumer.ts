@@ -100,10 +100,11 @@ export async function processIntake(event: AsyncEvent): Promise<void> {
     await saveRecord(issue, fresh);
 
     // A customer refunded proactively who disputes anyway would be paid twice: hold the queued refund.
-    if (dispute.orderId && (await holdQueuedRefund(dispute.orderId).catch(() => false))) {
+    const held = dispute.orderId ? await holdQueuedRefund(dispute.orderId).catch(() => null) : null;
+    if (held) {
       await addComment(
         issue.key,
-        `A proactive refund for ${dispute.orderId} was queued for this customer before they disputed. It is now on hold in the Exhibita refund queue, so the customer is not paid twice. Accepting this dispute returns the money; fighting it means the queued refund should be paid instead.`,
+        `This customer's queued refund is on hold to prevent a duplicate payment. It was queued for ${dispute.orderId} before they disputed, as a proactive refund after ${held.incidentKey}. Accepting this dispute returns the money; fighting it means the queued refund should be paid instead.`,
       ).catch((error) => console.warn(`Could not note the held refund on ${issue.key}`, error));
     }
 

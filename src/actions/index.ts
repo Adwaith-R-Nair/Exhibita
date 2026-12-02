@@ -75,10 +75,11 @@ export async function evaluateRubric(payload: ActionPayload) {
   return {
     issueKey,
     ...recordNote(loaded),
+    // The three lines a reader compares come together, before the long reason.
     recommendation: v.recommendation,
-    why: v.why,
     checklistRecommendation: e.recommendation,
     changedByChallenge: v.changed,
+    why: v.why,
     caseAgainst: loaded.challenge.findings.map((f) => ({ severity: f.severity, title: f.title, detail: f.detail, sources: f.evidence.map((x) => x.source.key) })),
     coverage: `${e.coverage.met} of ${e.coverage.total} required items met (${e.coverage.label})`,
     canSubmit: v.canSubmit,
