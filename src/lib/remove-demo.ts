@@ -73,11 +73,12 @@ export async function removeDemoStep(): Promise<RemoveProgress> {
   let query = kvs.query().where('key', WhereConditions.beginsWith('record:')).limit(DELETES_PER_CALL);
   if (cursor) query = query.cursor(cursor);
   const page = await query.getMany<DisputeRecord>();
-  for (const r of page.results) {
-    if (!demoIdSet.has(r.value?.dispute?.externalId)) continue;
-    await kvs.delete(r.key);
-    await kvs.delete(`progress:${r.key.slice('record:'.length)}`);
-  }
+  // In parallel within the page: two deletes per record one after another can outlast one request.
+  await Promise.all(
+    page.results
+      .filter((r) => demoIdSet.has(r.value?.dispute?.externalId))
+      .flatMap((r) => [kvs.delete(r.key), kvs.delete(`progress:${r.key.slice('record:'.length)}`)]),
+  );
   if (page.nextCursor) {
     await kvs.set(SWEEP_CURSOR_KEY, page.nextCursor);
     return { status: 'running', message: 'Removing stored demo records' };
