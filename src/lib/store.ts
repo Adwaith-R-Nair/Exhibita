@@ -220,9 +220,16 @@ export async function ledgerIssues(externalIds: readonly string[]): Promise<{ ex
   return out;
 }
 
+/** Ledger dispute ids whose work item key starts with a prefix, such as every dispute in one project. */
+export async function ledgerIdsForIssuePrefix(prefix: string): Promise<string[]> {
+  const rows = await query(`SELECT external_id FROM disputes WHERE LEFT(issue_key, ?) = ?`, prefix.length, prefix);
+  return rows.map((r) => String(r.external_id));
+}
+
 /** Ledger dispute ids that start with a prefix, such as the setup page's test disputes. */
 export async function ledgerIdsWithPrefix(prefix: string): Promise<string[]> {
-  const rows = await query(`SELECT external_id FROM disputes WHERE external_id LIKE ?`, `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  // An exact prefix comparison: LIKE escapes depend on the SQL mode, and "_" is a LIKE wildcard.
+  const rows = await query(`SELECT external_id FROM disputes WHERE LEFT(external_id, ?) = ?`, prefix.length, prefix);
   return rows.map((r) => String(r.external_id));
 }
 

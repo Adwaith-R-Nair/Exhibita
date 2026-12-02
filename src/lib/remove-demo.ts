@@ -20,7 +20,7 @@ import { JiraError } from './jira';
 import { deleteDemoProject } from './jira-setup';
 import { clearSeedState, getSeedState, type SeedState } from './seed';
 import { TEST_DISPUTE_PREFIX } from '../core/intake/test-event';
-import { clearLegacyDemoTables, deleteDemoRows, forgetDisputes, ledgerIdsWithPrefix, ledgerIssues } from './store';
+import { clearLegacyDemoTables, deleteDemoRows, forgetDisputes, ledgerIdsForIssuePrefix, ledgerIdsWithPrefix, ledgerIssues } from './store';
 
 const DELETES_PER_CALL = 20;
 const SWEEP_CURSOR_KEY = 'demo:remove-cursor';
@@ -51,6 +51,9 @@ export async function removeDemoStep(): Promise<RemoveProgress> {
     // left in the ledger by an earlier run (test ids are only ever made by the setup page's button).
     ...(state.testDisputes ?? []),
     ...(await ledgerIdsWithPrefix(TEST_DISPUTE_PREFIX)),
+    // A disputes project setup created is trashed whole below, so every dispute recorded in it goes too,
+    // even one sent by hand; otherwise its order would still count as disputed after a reset.
+    ...(state.createdProjects.includes(state.disputesKey) ? await ledgerIdsForIssuePrefix(`${state.disputesKey}-`) : []),
   ];
   const demoIdSet = new Set(demoIds);
 
