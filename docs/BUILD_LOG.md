@@ -91,6 +91,9 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 - The take above, the chain and the queue dialog (cancelled with nothing changed), then for real: 211 refunds queued (SUP-24), a test dispute (DSP-64) that reported 7 seconds and the queued refund, the new hold comment, and the Automation triage note about 11 seconds after the work item was created. The demo was then removed and set up again for recording.
 - 437 tests pass; `forge lint` reports no issues.
 
+### Production
+- Deployed as 3.3.0 (no new scopes, so installs upgrade on their own). On the production site the hero dispute shows the new header, a live re-collection steps through every source and turns to Accept, and its three customer messages are found in that site's renamed support project (SUP3), by project id.
+
 ---
 
 ## M5, part 4: the judge's path from review round 2 (29 Nov 2026)
