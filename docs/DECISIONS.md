@@ -118,3 +118,9 @@ Each decision has an ID that commit subjects reference, for example `(D-04)`. A 
 **Decision:** A Fight on a network not confirmed as Visa becomes Investigate, with "Card network confirmed as Visa" as a blocker; Accept stands, because accepting is safe whatever the network. An empty cancellation field is recorded as "no cancellation on record", which no requirement accepts. In general, a collector emits an affirmative state only from a recorded fact.
 **Consequence:** Fewer automatic Fights on thin data, and each one that remains rests on something recorded. Every synthetic dispute in tests and the validation suite now states its network.
 
+## D-21: The panel shows each stage's real answer, and never holds one on screen
+**Date:** 2 Dec 2026
+**Context:** The film and judges need to see the checklist say Fight and Exhibita then say Accept, live. The record only holds its newest state, and the panel's request after each realtime event arrived after later stages had been saved, so the Fight in between was never shown. Holding it on screen, or replaying it, would have been a fake.
+**Decision:** Each collection run keeps the evidence as it stood after every stage, beside the record. Events name their run and stage, and a light resolver evaluates exactly that stage, after the same permission check as every panel call. The panel shows a stage's answer as it arrives and ignores one older than what it already shows. The processor check reads the processor's view of the charges at its own stage. Nothing delays, holds or animates a state that the data does not show.
+**Consequence:** The Fight moment lasts as long as the processor check really takes, well under a second on the demo data; the Checklist row keeps showing Fight beside Exhibita's Accept, which is what the film's settled hold and the testing steps rely on. One more stored entry per dispute, removed with the demo data.
+
