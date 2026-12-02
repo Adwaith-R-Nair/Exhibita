@@ -187,6 +187,7 @@ export async function buildCollectInput(dispute: Dispute, disputesProjectKey: st
   let impacts: StoredImpact[] = [];
   let allIncidents: Awaited<ReturnType<typeof readIncidents>> = [];
   let policies: CollectInput['policies'] = [];
+  let chargeAnchor: string | null = null;
 
   const assemble = (done: number): CollectInput => {
     const pending = COLLECT_SOURCES.slice(done + 1);
@@ -232,9 +233,10 @@ export async function buildCollectInput(dispute: Dispute, disputesProjectKey: st
     async order() {
       if (!order) return;
       const disputedCharge = dispute.chargeId ? await getCharge(dispute.chargeId) : null;
+      chargeAnchor = disputedCharge?.chargedAt ?? order.purchasedAt;
       const [p, c, prior] = await Promise.all([
         getProduct(order.sku),
-        getChargesFor(order, dispute.amount, disputedCharge?.chargedAt ?? order.purchasedAt),
+        getChargesFor(order, dispute.amount, chargeAnchor),
         getPriorOrders(order),
       ]);
       product = p;
@@ -251,9 +253,11 @@ export async function buildCollectInput(dispute: Dispute, disputesProjectKey: st
       const orderCharges = charges.filter((c) => c.orderId === order.id).map((c) => c.id);
       impacts = await getImpacts(refundRows.map((r) => r.id), orderCharges);
     },
-    // The processor's refunded amounts are on the charges read with the order; this stage only marks
-    // the point where the panel starts showing the reconciliation against them.
-    async settlements() {},
+    // The processor's view of the charges, read again now rather than reused from the order stage, so the
+    // reconciliation runs against what the processor says at the moment of the check.
+    async settlements() {
+      if (order && chargeAnchor) charges = await getChargesFor(order, dispute.amount, chargeAnchor);
+    },
     async incidents() {
       if (order) allIncidents = await readIncidents(sources, base);
     },

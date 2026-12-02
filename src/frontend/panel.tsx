@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ForgeReconciler, {
   Box,
   Button,
@@ -6,7 +6,7 @@ import ForgeReconciler, {
   Inline,
   Link,
   Lozenge,
-  ProgressBar,
+  ProgressTracker,
   SectionMessage,
   Spinner,
   Stack,
@@ -19,7 +19,20 @@ import { call } from './call';
 import type { Finding } from '../core/challenge/challenge';
 import { COPY_CHANGED_MESSAGE, UNTRUSTED_RECORD_MESSAGE } from '../core/record';
 import { describeState, KIND_LABEL } from '../core/rubric/states';
+import { COLLECT_SOURCES, type CollectSource } from '../core/sources/types';
 import type { CheckResult, Dispute, Evaluation, EvidenceItem, Recommendation } from '../core/types';
+
+/** What the checklist and Exhibita said after one stage of a collection run (the stageAnswer resolver). */
+interface StageAnswer {
+  run: string;
+  stage: CollectSource;
+  checklist: Recommendation;
+  supported: boolean;
+  coverage: Evaluation['coverage'];
+  recommendation: Recommendation;
+  why: string;
+  changed: boolean;
+}
 
 interface Verdict {
   recommendation: Recommendation;
@@ -68,15 +81,28 @@ const SEVERITY = {
   note: { text: 'Note', appearance: 'default' },
 } as const;
 
-/** What the collector is reading, as the panel says it while evidence arrives. */
-const STAGE_TEXT: Record<string, string> = {
-  order: 'Read the order and payment records',
-  tickets: 'Read the customer\'s support tickets',
+/** What the collector just read, as the panel says it while evidence arrives. */
+const STAGE_TEXT: Record<CollectSource, string> = {
+  order: 'Read the order and payment',
+  tickets: "Read the customer's support tickets",
   refunds: 'Read our refund records',
-  settlements: 'Checked our refunds against the processor',
-  incidents: 'Read incidents and deploys',
-  policies: 'Read the policies',
+  policies: 'Read the policy in force at purchase',
+  settlements: 'Checked whether our refunds reached the card',
+  incidents: 'Read linked incidents and deploys',
 };
+
+/** Short names for the source tracker, in collection order. */
+const STAGE_LABEL: Record<CollectSource, string> = {
+  order: 'Order',
+  tickets: 'Tickets',
+  refunds: 'Refunds',
+  policies: 'Policies',
+  settlements: 'Processor check',
+  incidents: 'Incidents',
+};
+
+/** The sources the checklist uses. Until they are all read, its answer would only reflect what has arrived. */
+const CHECKLIST_SOURCES: readonly CollectSource[] = ['order', 'tickets', 'refunds', 'policies'];
 
 const EVIDENCE_CHANNEL = 'exhibita-evidence';
 
@@ -84,7 +110,8 @@ const EVIDENCE_LABEL: Record<string, string> = {
   delivery: 'Delivery',
   'delivery-signature': 'Signature at delivery',
   'customer-message': 'Customer message',
-  refund: 'Refund',
+  refund: 'Refund record',
+  'processor-refund': 'Refund at the processor',
   policy: 'Policy',
   'product-description': 'Product description',
   'order-pair': 'Charges on the order',
@@ -107,12 +134,16 @@ function Exhibit({ item, index }: { item: EvidenceItem; index: number }) {
   // Confluence page ids mean nothing to a reader; Jira keys and table rows do.
   const name = item.source.kind === 'confluence' && item.source.title ? item.source.title : item.source.key;
   const source = `${name}${item.meta?.version ? ` (${item.meta.version})` : ''}`;
+  // A refund record says what the merchant's system recorded, not that the money arrived: the processor
+  // exhibit says that. So a completed state reads as "marked completed".
+  const state = describeState(item.state);
+  const described = item.type === 'refund' && item.state.startsWith('completed') ? `marked ${state}` : state;
   return (
     <Stack space="space.025">
       <Inline space="space.100" alignBlock="center">
         <Text weight="bold">Exhibit {letter(index)}</Text>
         <Text>
-          {EVIDENCE_LABEL[item.type] ?? item.type}: {describeState(item.state)}
+          {EVIDENCE_LABEL[item.type] ?? item.type}: {described}
         </Text>
         <Lozenge appearance={item.kind === 'inference' ? 'new' : 'default'}>{KIND_LABEL[item.kind]}</Lozenge>
       </Inline>
@@ -146,7 +177,17 @@ function App() {
   const [data, setData] = useState<PanelState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [stage, setStage] = useState<string | null>(null);
+  // Collection progress, from the realtime events. The tracker moves as each event arrives. While
+  // collecting, the verdict rows show the answer for the latest stage the server has answered for (each
+  // event's stage, evaluated on the evidence as it stood then), never an answer from before the click.
+  const [collecting, setCollecting] = useState(false);
+  const [readStages, setReadStages] = useState<readonly CollectSource[]>([]);
+  const [lastStage, setLastStage] = useState<CollectSource | null>(null);
+  const [answer, setAnswer] = useState<StageAnswer | null>(null);
+  const readRef = useRef<CollectSource[]>([]);
+  const runRef = useRef<string | null>(null);
+  const requested = useRef(0);
+  const applied = useRef(0);
   // Rovo is optional: the chat buttons appear only where Rovo is enabled (spec 9, graceful degradation).
   const [rovoOn, setRovoOn] = useState(false);
   const [confirmPack, setConfirmPack] = useState(false);
@@ -185,15 +226,50 @@ function App() {
   useEffect(() => {
     if (!issueId) return;
     const sub = realtime.subscribeGlobal(EVIDENCE_CHANNEL, (message: string | Record<string, unknown>) => {
-      let event: { issueId?: string; stage?: string } = {};
+      let event: { issueId?: string; stage?: string; run?: string } = {};
       try {
         event = (typeof message === 'string' ? JSON.parse(message) : message) as typeof event;
       } catch {
         return;
       }
-      if (event.issueId !== issueId) return;
-      setStage(event.stage === 'done' ? null : (event.stage ?? null));
-      call<PanelState>('getEvaluation').then(setData).catch(() => undefined);
+      if (event.issueId !== issueId || !event.stage) return;
+      const done = event.stage === 'done';
+      const stage = (COLLECT_SOURCES as readonly string[]).includes(event.stage) ? (event.stage as CollectSource) : null;
+      if (!done && !stage) return;
+      if (event.run && event.run !== runRef.current) {
+        // A new run: anything read or answered for an earlier one no longer applies.
+        runRef.current = event.run;
+        readRef.current = [];
+        setAnswer(null);
+      }
+      readRef.current = done ? [...COLLECT_SOURCES] : [...new Set([...readRef.current, stage!])];
+      setReadStages(readRef.current);
+      setLastStage(stage);
+      if (!done) setCollecting(true);
+      const at = stage && event.run ? { run: event.run, stage } : undefined;
+      // The rows can only answer once every checklist source is in, so only those stages are asked about,
+      // and they skip the full view, so nothing else competes with them at the moment that matters.
+      const answers = at && CHECKLIST_SOURCES.every((s) => COLLECT_SOURCES.indexOf(s) <= COLLECT_SOURCES.indexOf(at.stage));
+      if (at && answers) {
+        call<StageAnswer | null>('stageAnswer', at)
+          .then((a) => {
+            if (!a || a.run !== runRef.current) return;
+            setAnswer((prev) => (prev && prev.run === a.run && COLLECT_SOURCES.indexOf(prev.stage) >= COLLECT_SOURCES.indexOf(a.stage) ? prev : a));
+          })
+          .catch(() => undefined);
+      }
+      if (answers) return;
+      // Earlier stages refresh the exhibits as they arrive; "done" loads the finished record, and only
+      // then does the header leave the collecting state, so it never shows a part-way view as final.
+      const mine = ++requested.current;
+      call<PanelState>('getEvaluation', at)
+        .then((view) => {
+          if (mine <= applied.current) return;
+          applied.current = mine;
+          setData(view);
+          if (done) setCollecting(false);
+        })
+        .catch(() => (done ? setCollecting(false) : undefined));
     });
     return () => {
       void sub.then((s) => s.unsubscribe());
@@ -203,11 +279,25 @@ function App() {
   const collectAgain = async () => {
     setBusy(true);
     setError(null);
+    // The record is being read again from the start, so say so at once rather than show the old answer.
+    applied.current = ++requested.current;
+    runRef.current = null;
+    readRef.current = [];
+    setReadStages([]);
+    setAnswer(null);
+    setLastStage(null);
+    setCollecting(true);
     try {
-      setData(await call<PanelState>('collectAgain'));
+      const view = await call<PanelState>('collectAgain');
+      applied.current = ++requested.current;
+      readRef.current = [...COLLECT_SOURCES];
+      setData(view);
+      setReadStages(readRef.current);
+      setLastStage(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      setCollecting(false);
       setBusy(false);
     }
   };
@@ -232,7 +322,6 @@ function App() {
   }
 
   const { dispute, evaluation, verdict, evidence, findings } = data;
-  const shown = VERDICT[verdict.recommendation];
   const required = evaluation.checks.filter((c) => c.required);
   const supporting = evaluation.checks.filter((c) => !c.required);
   const exhibitOf = (e: EvidenceItem) => {
@@ -242,58 +331,88 @@ function App() {
   const against = findings.filter((f) => f.severity !== 'note');
   const notes = findings.filter((f) => f.severity === 'note');
 
+  // What the header can say. While collecting, both answers wait until every checklist source is in.
+  const read = new Set<CollectSource>(collecting ? readStages : data.collectedAt ? COLLECT_SOURCES : []);
+  // While collecting, the rows answer only once the server has answered for a stage at or after the last
+  // checklist source; until then the honest answer is that the sources are still being read.
+  const live = answer && CHECKLIST_SOURCES.every((s) => COLLECT_SOURCES.indexOf(s) <= COLLECT_SOURCES.indexOf(answer.stage)) ? answer : null;
+  const answered = !collecting || live !== null;
+  const rows = collecting && live
+    ? { checklist: live.checklist, supported: live.supported, coverage: live.coverage, recommendation: live.recommendation, why: live.why, changed: live.changed }
+    : { checklist: evaluation.recommendation, supported: evaluation.supported, coverage: evaluation.coverage, recommendation: verdict.recommendation, why: verdict.why, changed: verdict.changed };
+  const next = COLLECT_SOURCES.find((s) => !read.has(s));
+  const tracker = COLLECT_SOURCES.map((s) => ({
+    id: s,
+    label: STAGE_LABEL[s],
+    status: read.has(s) ? ('visited' as const) : collecting && s === next ? ('current' as const) : ('unvisited' as const),
+    percentageComplete: read.has(s) ? 100 : 0,
+  }));
+  const line = collecting && read.size < COLLECT_SOURCES.length
+    ? lastStage
+      ? `${STAGE_TEXT[lastStage]}.`
+      : 'Reading every source again. Submission waits until they are all read.'
+    : collecting || data.collectedAt
+      ? 'Every source read.'
+      : 'Not every source was read. Submission stays blocked; collect the evidence again.';
+  const checklist = VERDICT[rows.checklist];
+  const final = VERDICT[rows.recommendation];
+  const coverage = rows.supported ? `${rows.coverage.met} of ${rows.coverage.total} required met · ${rows.coverage.label}` : 'Reason not covered by a checklist';
+
   return (
     <Stack space="space.200">
-      {(stage || !data.collectedAt) && (
-        <SectionMessage appearance="information" title="Collecting evidence">
-          <Text>
-            {stage
-              ? `${STAGE_TEXT[stage] ?? stage}. More sources to come.`
-              : 'Not every source has been read yet, or one failed. Submission stays blocked until collection finishes; use "Collect evidence again" if this persists.'}
-          </Text>
-        </SectionMessage>
-      )}
       {data.copyChanged && (
         <SectionMessage appearance="warning" title="Record edited outside Exhibita">
           <Text>{COPY_CHANGED_MESSAGE}</Text>
         </SectionMessage>
       )}
 
-      <Stack space="space.050">
-        <Inline space="space.100" alignBlock="center">
-          <Lozenge appearance={shown.appearance} isBold>
-            {shown.text}
-          </Lozenge>
-          <Text weight="bold">
-            {money(dispute)} · {evaluation.reasonLabel ?? dispute.processorReason}
+      <Box xcss={{ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'radius.medium', padding: 'space.200' }}>
+        <Stack space="space.150">
+          <Inline space="space.100" alignBlock="center">
+            <Text weight="bold">
+              {money(dispute)} · {evaluation.reasonLabel ?? dispute.processorReason}
+            </Text>
+            {evaluation.reasonCode && <Text color="color.text.subtlest">{evaluation.reasonCode}</Text>}
+          </Inline>
+          <Box xcss={{ overflowX: 'hidden' }}>
+            <ProgressTracker label="Evidence sources" items={tracker} />
+          </Box>
+          <Text maxLines={1} color="color.text.subtle">
+            {line}
           </Text>
-          {evaluation.reasonCode && <Text color="color.text.subtlest">{evaluation.reasonCode}</Text>}
-        </Inline>
-        <Text>{verdict.why}</Text>
-      </Stack>
+          <Inline space="space.150" alignBlock="center">
+            <Box xcss={{ width: '96px' }}>
+              <Text color="color.text.subtle">Checklist</Text>
+            </Box>
+            {answered ? <Lozenge appearance={checklist.appearance}>{checklist.text}</Lozenge> : <Lozenge>Reading sources</Lozenge>}
+            <Text color="color.text.subtle">{answered ? coverage : ' '}</Text>
+          </Inline>
+          <Inline space="space.150" alignBlock="center">
+            <Box xcss={{ width: '96px' }}>
+              <Text color="color.text.subtle">Exhibita</Text>
+            </Box>
+            <Heading size="xxlarge">{answered ? final.text : 'Reading sources'}</Heading>
+            {answered && <Lozenge appearance={final.appearance}>{final.text}</Lozenge>}
+          </Inline>
+          <Box xcss={{ height: '40px', overflowY: 'hidden' }}>
+            <Text maxLines={2}>{answered ? rows.why : ' '}</Text>
+          </Box>
+          <Inline space="space.100" alignBlock="center">
+            <Button onClick={collectAgain} isDisabled={busy}>
+              {busy ? 'Collecting evidence…' : 'Collect evidence again'}
+            </Button>
+            <Text color="color.text.subtlest">{data.collectedAt && !collecting ? `Last collected ${data.collectedAt.slice(0, 16).replace('T', ' ')} UTC` : ' '}</Text>
+          </Inline>
+        </Stack>
+      </Box>
 
-      {verdict.changed && (
-        <SectionMessage appearance={verdict.recommendation === 'accept' ? 'discovery' : 'warning'} title={`Changed from ${VERDICT[evaluation.recommendation].text} to ${shown.text}`}>
-          <Text>
-            The checklist alone said {VERDICT[evaluation.recommendation].text.toLowerCase()}. The challenge found the case against us below.
-          </Text>
+      {answered && rows.changed && (
+        <SectionMessage appearance={rows.recommendation === 'accept' ? 'discovery' : 'warning'} title={`Changed from ${checklist.text} to ${final.text}`}>
+          <Text>The checklist alone said {checklist.text.toLowerCase()}. The challenge found the case against us below.</Text>
         </SectionMessage>
       )}
 
-      {evaluation.supported && (
-        <Stack space="space.050">
-          <Text>
-            Evidence coverage: {evaluation.coverage.met} of {evaluation.coverage.total} required ({evaluation.coverage.label})
-          </Text>
-          <ProgressBar
-            value={evaluation.coverage.total === 0 ? 0 : evaluation.coverage.met / evaluation.coverage.total}
-            appearance={verdict.canSubmit ? 'success' : 'default'}
-            ariaLabel="Evidence coverage"
-          />
-        </Stack>
-      )}
-
-      {!verdict.canSubmit && verdict.recommendation !== 'accept' && (
+      {!collecting && !verdict.canSubmit && verdict.recommendation !== 'accept' && (
         <SectionMessage appearance="warning" title="Submit to network is blocked">
           <Text>
             {evaluation.blockers.length > 0 ? `Add: ${evaluation.blockers.join('; ')}` : `Resolve first: ${against.map((f) => f.title).join('; ') || verdict.why}`}
@@ -421,13 +540,6 @@ function App() {
           ))}
         </Stack>
       )}
-
-      <Inline space="space.100" alignBlock="center">
-        <Button onClick={collectAgain} isDisabled={busy}>
-          {busy ? 'Collecting evidence…' : 'Collect evidence again'}
-        </Button>
-        {data.collectedAt && <Text color="color.text.subtlest">Last collected {data.collectedAt.slice(0, 16).replace('T', ' ')} UTC</Text>}
-      </Inline>
     </Stack>
   );
 }

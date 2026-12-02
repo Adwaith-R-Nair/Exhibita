@@ -70,7 +70,11 @@ export async function removeDemoStep(): Promise<RemoveProgress> {
   let query = kvs.query().where('key', WhereConditions.beginsWith('record:')).limit(DELETES_PER_CALL);
   if (cursor) query = query.cursor(cursor);
   const page = await query.getMany<DisputeRecord>();
-  for (const r of page.results) if (demoIdSet.has(r.value?.dispute?.externalId)) await kvs.delete(r.key);
+  for (const r of page.results) {
+    if (!demoIdSet.has(r.value?.dispute?.externalId)) continue;
+    await kvs.delete(r.key);
+    await kvs.delete(`progress:${r.key.slice('record:'.length)}`);
+  }
   if (page.nextCursor) {
     await kvs.set(SWEEP_CURSOR_KEY, page.nextCursor);
     return { status: 'running', message: 'Removing stored demo records' };
@@ -125,6 +129,7 @@ async function removeLegacyStep(state: SeedState): Promise<RemoveProgress> {
       const del = await api.asUser().requestJira(route`/rest/api/3/issue/${issue.key}?deleteSubtasks=true`, { method: 'DELETE' });
       if (!del.ok && del.status !== 404) throw new JiraError(`Deleting ${issue.key}`, del.status, await del.text());
       if (id) await kvs.delete(`record:${id}`);
+      if (id) await kvs.delete(`progress:${id}`);
       await kvs.delete(`intake:${record.dispute.externalId}`);
       deleted += 1;
     }

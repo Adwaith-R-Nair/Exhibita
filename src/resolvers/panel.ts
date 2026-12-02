@@ -2,13 +2,14 @@
 
 import { createResolver } from '../lib/resolver';
 import { appUrls } from '../core/app-urls';
-import { collectAndSave } from '../lib/collect';
+import { collectAndSave, readProgress } from '../lib/collect';
+import { COLLECT_SOURCES, type CollectSource } from '../core/sources/types';
 import { getConfig } from '../lib/config';
-import { evaluateIssue } from '../lib/evaluate-issue';
+import { evaluateIssue, evaluateRecord } from '../lib/evaluate-issue';
 import { getIssueId } from '../lib/jira';
 import { buildPackFor, packStillMatches, readPack } from '../lib/pack';
 import { NotAllowedError, userCanBrowse } from '../lib/permissions';
-import { loadRecord } from '../lib/records';
+import { loadRecord, readStoredRecord } from '../lib/records';
 
 type Ctx = { extension?: { issue?: { key?: string; id?: string | number } }; localId?: string };
 
@@ -20,9 +21,10 @@ const issueOf = (context: unknown) => {
   return { key: issue?.key, id: issue?.id !== undefined ? String(issue.id) : undefined };
 };
 
-async function view(issueKey: string, givenId?: string, pageUrl: string | null = null) {
+async function view(issueKey: string, givenId?: string, pageUrl: string | null = null, at?: { run: string; stage: CollectSource }) {
   const issueId = givenId ?? (await getIssueId(issueKey)) ?? undefined;
-  const loaded = await evaluateIssue(issueKey, issueId);
+  const asOf = at && issueId ? await readProgress(issueId, at.run, at.stage) : null;
+  const loaded = await evaluateIssue(issueKey, issueId, asOf);
   if (loaded.trust === 'unverified') return { state: 'unverified' as const, issueKey };
   if (!loaded.record) return { state: 'not-a-dispute' as const, issueKey };
   return {
@@ -59,11 +61,47 @@ async function requireBrowse(issueKey: string): Promise<void> {
   if (!(await userCanBrowse(issueKey))) throw new NotAllowedError(`You cannot see ${issueKey}.`);
 }
 
-resolver.define('getEvaluation', async ({ context }) => {
+/** A run and stage named by a realtime event, if the payload carries a valid one. */
+const stageOf = (payload: unknown): { run: string; stage: CollectSource } | undefined => {
+  const p = (payload ?? {}) as { run?: unknown; stage?: unknown };
+  return typeof p.run === 'string' && typeof p.stage === 'string' && (COLLECT_SOURCES as readonly string[]).includes(p.stage)
+    ? { run: p.run, stage: p.stage as CollectSource }
+    : undefined;
+};
+
+/** The panel's view. With a run and stage from a realtime event, it shows the evidence as it stood then. */
+resolver.define('getEvaluation', async ({ context, payload }) => {
   const { key, id } = issueOf(context);
   if (!key) return { state: 'no-issue' as const };
   await requireBrowse(key);
-  return view(key, id, pageUrlOf(context));
+  return view(key, id, pageUrlOf(context), stageOf(payload));
+});
+
+/**
+ * Only what the checklist and Exhibita said after one stage of a collection run, for the panel's header
+ * while evidence arrives. Kept to the reads it needs so the answer arrives while the run is still going;
+ * the full view follows from getEvaluation.
+ */
+resolver.define('stageAnswer', async ({ context, payload }) => {
+  const { key, id: givenId } = issueOf(context);
+  const at = stageOf(payload);
+  if (!key || !at) return null;
+  await requireBrowse(key);
+  const id = givenId ?? (await getIssueId(key));
+  if (!id) return null;
+  const [evidence, stored] = await Promise.all([readProgress(id, at.run, at.stage), readStoredRecord(id)]);
+  if (!evidence || !stored) return null;
+  const { evaluation, verdict } = await evaluateRecord({ ...stored, evidence, collectedAt: null });
+  return {
+    run: at.run,
+    stage: at.stage,
+    checklist: evaluation.recommendation,
+    supported: evaluation.supported,
+    coverage: evaluation.coverage,
+    recommendation: verdict.recommendation,
+    why: verdict.why,
+    changed: verdict.changed,
+  };
 });
 
 /** Collect the evidence again from the sources. Only works on a record Exhibita itself stored. */
