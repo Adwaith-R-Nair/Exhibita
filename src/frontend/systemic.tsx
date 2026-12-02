@@ -166,9 +166,9 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
       view.openToAccept > 0
         ? {
             title: `Accept ${view.openToAccept} disputes?`,
-            lead: `Accepting returns each customer's money. Exhibita cancels the ${stuck} stuck refunds on those payments, so no customer is paid twice.`,
+            lead: `Their banks have already returned the money. Exhibita cancels the ${stuck} stuck refunds on those payments, so no customer is paid twice.`,
             detail:
-              'They are accepted as you, with the reason posted on each, and taken out of the proactive refund queue. A dispute whose refund has reached the card since, or that was already submitted, is left for you to decide. Accepting a dispute cannot be undone at the processor.',
+              "They are marked accepted in Jira as you, with the reason posted on each, and taken out of the proactive refund queue. Exhibita does not contact the processor: accept them in your processor's portal too. A dispute whose refund has reached the card since, or that was already submitted, is left for you to decide.",
             go: 'Accept them',
           }
         : {
