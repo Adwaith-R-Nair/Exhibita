@@ -391,7 +391,7 @@ function App() {
               <Text color="color.text.subtle">Checklist</Text>
             </Box>
             {answered ? <Lozenge appearance={checklist.appearance}>{checklist.text}</Lozenge> : <Lozenge>Reading sources</Lozenge>}
-            <Text color="color.text.subtle">{answered ? coverage : ' '}</Text>
+            <Text color="color.text.subtle">{answered ? coverage : '\u00a0'}</Text>
           </Inline>
           <Inline space="space.150" alignBlock="center">
             <Box xcss={{ width: '96px' }}>
@@ -401,13 +401,13 @@ function App() {
             {answered && <Lozenge appearance={final.appearance}>{final.text}</Lozenge>}
           </Inline>
           <Box xcss={{ height: '40px', overflowY: 'hidden' }}>
-            <Text maxLines={2}>{answered ? rows.why : ' '}</Text>
+            <Text maxLines={2}>{answered ? rows.why : '\u00a0'}</Text>
           </Box>
           <Inline space="space.100" alignBlock="center">
             <Button onClick={collectAgain} isDisabled={busy}>
               {busy ? 'Collecting evidence…' : 'Collect evidence again'}
             </Button>
-            <Text color="color.text.subtlest">{data.collectedAt && !collecting ? `Last collected ${data.collectedAt.slice(0, 16).replace('T', ' ')} UTC` : ' '}</Text>
+            <Text color="color.text.subtlest">{data.collectedAt && !collecting ? `Last collected ${data.collectedAt.slice(0, 16).replace('T', ' ')} UTC` : '\u00a0'}</Text>
           </Inline>
         </Stack>
       </Box>
