@@ -49,6 +49,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 30 | The rebuilt demo counted 211 customers not yet disputed instead of 212 | A ledger entry from a dispute sent by hand in an early live webhook test (`dp_live_0039`) survived resets, because removal only knew demo and test ids, though its project was trashed. Its key (DSP-64) would also have collided with the next dispute | Removal also deletes ledger entries for test disputes and for every work item in a disputes project it trashes; the prefix check compares exactly, since LIKE escaping depends on the SQL mode | `86b0129`, `379bda4` | Logging the excluded order, then the orphaned ledger row, on the live incident page |
 | 31 | "Remove demo data" stopped twice with a 25 second timeout | The last call deleted intake markers one by one, four projects, a space and the SQL rows in one request; the extra ledger queries tipped it over | The record sweep deletes a page in parallel, and the end of removal is one bounded call per phase, resumable | `20d9a56`, `71c2a64` | Live run |
 | 32 | After a rebuild, every dispute lost its customer messages; 60 of 63 reached their intended recommendation | The app's JQL resolved the reused key SUP to the deleted project that had held it (as the app, the ticket opened and Browse was granted, yet "project = SUP" found nothing and "project = <id>" found it); a search as a user was correct | Source projects are searched by their current id from the project API, falling back to the key | `437f649` | "Check the demo disputes" after a rebuild, then narrowing the query live |
+| 33 | MCP clients signed in but could not list tools again ("not allowed to expose its tools") on the development site | Atlassian's MCP endpoint refuses an app installed in both Jira and Confluence on a site (known Atlassian issue). The 29 Nov workaround no longer survives reinstalling Confluence | None in the app. Tools list whenever the site has the Jira install only, so the MCP shot is filmed in that state and Confluence is installed again afterwards; `mcp/skill.md` says so | none | Live MCP client |
 
 ### Milestones reached
 
@@ -69,6 +70,21 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | Review round 1 fixed and verified live: 63 of 63 demo disputes as intended, validation 10/10, all 8 platform checks, the hero flips Fight to Accept, signed webhooks enforced | 27 Nov | `5a97064` to `1e9f426` |
 | 364 unit and validation tests passing | 27 Nov | `npm test` |
 | Panel header, causal chain and confirmation dialogs verified live; 437 tests passing | 2 Dec | `e892efc` to `20d9a56` |
+
+---
+
+## The MCP issue returns (5 Dec 2026)
+
+### Blocked
+- **An MCP client could sign in but not list tools** on the development site: "App ... is not allowed to expose its tools over the external MCP endpoint on this site" (error -32014). It is the Atlassian issue from M4, part 3, which is still open (Atlassian staff last wrote on 4 Nov that a fix was rolling out).
+- **The 29 Nov workaround now holds only while Confluence is absent.** Uninstalling the Confluence install and turning tools off and on in Connected apps made the client list all six tools, and `evaluate-rubric` on DSP-12 returned Accept with the same reason as the panel. Installing Confluence again brought the error back at once, and it was still there a minute later.
+- **Turning on tools for the Confluence install is not a fix.** The tools then list, but calls run in the Confluence installation's context, whose app storage holds no dispute records, so `evaluate-rubric` on DSP-12 answered that the record was not written by Exhibita.
+
+### Verified live (development site)
+- After reinstalling Confluence: all nine platform checks pass, including "Confluence: spaces readable as the app and as you", and 63 of 63 demo disputes reach the recommendation the scenario intends.
+
+### Learned
+- Exhibita Analyst in Rovo exposes the same six tools and is unaffected. For the film, the MCP shot is recorded with the Jira install only, and Confluence is installed again before the defense pack is built.
 
 ---
 
