@@ -73,6 +73,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 364 unit and validation tests passing | 27 Nov | `npm test` |
 | Panel header, causal chain and confirmation dialogs verified live; 437 tests passing | 2 Dec | `e892efc` to `20d9a56` |
 | 441 tests passing | 5 Dec | `npm test` |
+| 443 tests passing (31 files) | 5 Dec (`32e54c7`) | `npm test` |
 | Demo world rebuilt for the film (hero DSP-4); first filming session recorded; MCP shot recorded with the Confluence workaround, then all nine platform checks pass | 5 Dec | live |
 | Second filming session: gate refused the hero, DSP-56 pack built and submitted, 38 accepted, 212 refunds queued (SUP-28), cost bug DEP-4, test dispute DSP-64 with hold and triage notes | 5 Dec | live |
 
