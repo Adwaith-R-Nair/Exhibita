@@ -73,6 +73,24 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 364 unit and validation tests passing | 27 Nov | `npm test` |
 | Panel header, causal chain and confirmation dialogs verified live; 437 tests passing | 2 Dec | `e892efc` to `20d9a56` |
 | 441 tests passing | 5 Dec | `npm test` |
+| Demo world rebuilt for the film (hero DSP-4); first filming session recorded; MCP shot recorded with the Confluence workaround, then all nine platform checks pass | 5 Dec | live |
+
+---
+
+## Filming, first session (5 Dec 2026)
+
+### Built
+- **The demo world was rebuilt for the film** on the development site (4.41.0, the same commit as production 3.9.0). Jira assigned new keys: the hero is now **DSP-4** (249.00 USD, credit not processed, order ORD-10001), the fight case is **DSP-56** (189.00 USD, item not received), and the hero's support ticket is SUP-4.
+- The first filming session covered the queue, the customer's story, the hero at rest and its flip, the fight case, the incident chain, the triage rule and the agent's tools. Neither dispute's status was changed, so the second session (accepting, building the defense pack, the submit gate) starts from the same state.
+
+### Verified live (development site, 4.41.0)
+- **The hero flip on DSP-4**, five takes: the panel showed Fight for 0.4 to 0.5 seconds in three takes before Accept, and no take showed the "Record edited outside Exhibita" warning or a layout jump.
+- **The Incidents tab** reads 38 disputes, $6,062.00, and 212 customers owed $30,859.00, matching the rehearsal.
+- **Rovo on DSP-56** argued the cardholder's side with cited exhibits (B, and E marked Inference), named no outside products and gave no odds.
+- **MCP**, with the workaround from "The MCP issue returns": uninstalling Exhibita from Confluence and turning tools off and on in Connected apps listed all six tools again, and `evaluate-rubric` on DSP-4 returned accept, checklist fight, `changedByChallenge` true, with the same reason as the panel, in 3.9 seconds. Exhibita was then installed in Confluence again, and all nine platform checks pass.
+
+### Open
+- **The Incidents tab jump** is still not explained. The film's accept and queue shots frame the bottom of the tab, where the progress line and the result are, and the shot is restored if the page jumps.
 
 ---
 
