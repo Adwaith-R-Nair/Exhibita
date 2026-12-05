@@ -83,6 +83,8 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 - **Exhibit lozenges cut short on a narrow page.** At 250% zoom (a 768 px wide page) the exhibit rows showed "Re..." for Record, and the checklist showed "M.." for Met. These rows are single lines that do not wrap, so the browser shrank every item in them. The short items (exhibit letter, lozenge, exhibit citation) now keep their full width and the description wraps. Checked live at 250%: every label reads whole.
 
+- **Rovo named real products.** One of three rehearsal answers on DSP-47 suggested searching "Zendesk or Intercom logs". The agent instructions now say to name only the systems, companies and people the tools return, and to describe a record instead of suggesting an outside product. The next answer named none and cited exhibits E, B and A.
+
 ### Verified live (development site, 4.35.0)
 - 63 of 63 demo disputes as intended; validation suite 10 of 10; the Incidents tab reads 38 disputes, $6,062.00, and 212 customers owed $30,859.00.
 
