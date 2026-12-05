@@ -2,6 +2,7 @@
 // link types. Every function is find-or-create, so a wizard step can be re-run safely (D-05).
 // Runs as the admin who clicked the button: some of these calls are admin-only.
 
+import { commentRequest, type CommentVisibility } from '../core/comment';
 import api, { route } from '@forge/api';
 import {
   DISPUTE_WORKFLOW_NAME,
@@ -315,10 +316,11 @@ export async function createIssuesBulk(issueUpdates: readonly { fields: Record<s
   return { created, errors: (body.errors ?? []).map((e) => JSON.stringify(e.elementErrors).slice(0, 200)) };
 }
 
-export async function addComment(issueKey: string, text: string, as: Requester = api.asApp()): Promise<string> {
+/** Post a comment. Say who may read it: Exhibita's own notes are internal, customer messages public. */
+export async function addComment(issueKey: string, text: string, visibility: CommentVisibility, as: Requester = api.asApp()): Promise<string> {
   const res = await call<{ id: string }>(as, route`/rest/api/3/issue/${issueKey}/comment`, `Commenting on ${issueKey}`, {
     method: 'POST',
-    body: { body: adfParagraphs(text) },
+    body: commentRequest(adfParagraphs(text), visibility),
   });
   return res.id;
 }

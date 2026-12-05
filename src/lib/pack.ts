@@ -88,7 +88,7 @@ export async function buildPackFor(issue: { id: string; key: string }, accountId
     });
     if (!res.ok) console.warn(`Could not link the pack on ${issue.key}`, res.status, await res.text());
   }
-  await addComment(issue.key, `Defense pack built: ${pack.title}. ${pack.exhibits.length} exhibits. SHA-256 of the evidence: ${pack.fingerprint}.`, api.asUser());
+  await addComment(issue.key, `Defense pack built: ${pack.title}. ${pack.exhibits.length} exhibits. SHA-256 of the evidence: ${pack.fingerprint}.`, 'internal', api.asUser());
 
   return { ok: true, pack: record };
 }

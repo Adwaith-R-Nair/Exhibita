@@ -83,6 +83,8 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 - **Exhibit lozenges cut short on a narrow page.** At 250% zoom (a 768 px wide page) the exhibit rows showed "Re..." for Record, and the checklist showed "M.." for Met. These rows are single lines that do not wrap, so the browser shrank every item in them. The short items (exhibit letter, lozenge, exhibit citation) now keep their full width and the description wraps. Checked live at 250%: every label reads whole.
 
+- **Exhibita's own notes were replies to the customer.** The rehearsal's test dispute showed the note on the held refund ("Accepting this dispute returns the money; fighting it means the queued refund should be paid instead") as a public reply, not an internal note. Every comment Exhibita posted was public in a service project: the held-refund note, the defense pack note and the reason posted on each accepted dispute. Each call now states who may read it (`commentRequest` in `src/core/comment.ts`): Exhibita's notes are internal, and only the demo's seeded customer messages stay public. Two new tests cover it, and they failed before the change. Checked live: the next test dispute's note is internal.
+
 - **Rovo named real products.** One of three rehearsal answers on DSP-47 suggested searching "Zendesk or Intercom logs". The agent instructions now say to name only the systems, companies and people the tools return, and to describe a record instead of suggesting an outside product. The next answer named none and cited exhibits E, B and A.
 
 ### Verified live (development site, 4.35.0)

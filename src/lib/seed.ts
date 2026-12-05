@@ -403,7 +403,7 @@ const tickets: Step = {
         const marker = `${t.ref}:m${i}`;
         let commentId: string | null = null;
         if (i > 0) {
-          commentId = state.refs[marker] ?? (await addComment(key, withMessageHeader(m)));
+          commentId = state.refs[marker] ?? (await addComment(key, withMessageHeader(m), 'public'));
           state.refs[marker] = commentId;
           await checkpoint();
         }

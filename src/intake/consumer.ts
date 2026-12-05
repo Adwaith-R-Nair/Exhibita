@@ -105,6 +105,7 @@ export async function processIntake(event: AsyncEvent): Promise<void> {
       await addComment(
         issue.key,
         `This customer's queued refund is on hold to prevent a duplicate payment. It was queued for ${dispute.orderId} before they disputed, as a proactive refund after ${held.incidentKey}. Accepting this dispute returns the money; fighting it means the queued refund should be paid instead.`,
+        'internal',
       ).catch((error) => console.warn(`Could not note the held refund on ${issue.key}`, error));
     }
 

@@ -260,7 +260,7 @@ export async function acceptClusterStep(incidentKey: string, accountId: string):
     // cancelled, and the order taken out of the proactive queue. A failure here is repaired next time.
     await voidRefunds(item.refundIds, `Settled by accepting the chargeback on ${item.issueKey}`);
     if (item.orderId) await cancelQueuedRefunds([item.orderId]);
-    await addComment(item.issueKey, item.comment, api.asUser());
+    await addComment(item.issueKey, item.comment, 'internal', api.asUser());
     accepted.push(item.issueKey);
   }
   const remaining = open.length - examined;
