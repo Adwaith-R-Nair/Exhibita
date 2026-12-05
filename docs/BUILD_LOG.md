@@ -51,6 +51,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 32 | After a rebuild, every dispute lost its customer messages; 60 of 63 reached their intended recommendation | The app's JQL resolved the reused key SUP to the deleted project that had held it (as the app, the ticket opened and Browse was granted, yet "project = SUP" found nothing and "project = <id>" found it); a search as a user was correct | Source projects are searched by their current id from the project API, falling back to the key | `437f649` | "Check the demo disputes" after a rebuild, then narrowing the query live |
 | 33 | MCP clients signed in but could not list tools again ("not allowed to expose its tools") on the development site | Atlassian's MCP endpoint refuses an app installed in both Jira and Confluence on a site (known Atlassian issue). The 29 Nov workaround no longer survives reinstalling Confluence | None in the app. Tools list whenever the site has the Jira install only, so the MCP shot is filmed in that state and Confluence is installed again afterwards; `mcp/skill.md` says so | none | Live MCP client |
 | 34 | Right after "Collect evidence again" finished, the hero panel briefly showed "Record edited outside Exhibita" | A save writes app storage and then the work item copy; the panel read both between the two writes, saw them differ and called it an outside edit | A mismatch is read again after 1.5 seconds before it is reported; a real edit still differs on the second read | `0050b0d` | Frame-by-frame review of a rehearsal take of the flip |
+| 35 | At 250% zoom the exhibit lozenges read "Re..." and "Rec...", "Exhibit C" broke over two lines, and "Met" read "M.." | Each exhibit and checklist row is one row that does not wrap, so on a narrow page the browser shrank every item in it, labels included | Short labels, lozenges and exhibit citations keep their full width; the longer description beside them wraps | FIXSHA2 | 250% layout test in rehearsal |
 
 ### Milestones reached
 
@@ -79,6 +80,8 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ### Fixed
 - **A false "Record edited outside Exhibita" warning after collecting evidence.** In the first rehearsal take of the hero flip, the panel showed the warning for one frame as collection finished, then dropped it. Saving a record writes Exhibita's own storage first and the work item copy second, and the panel's final read landed between the two writes. Reconciling now reads again after 1.5 seconds before it reports a changed copy (`reconcileSettled` in `src/core/record.ts`). Four new tests cover it, and they failed before the change. The next four takes, at 200% and 175%, showed no warning.
+
+- **Exhibit lozenges cut short on a narrow page.** At 250% zoom (a 768 px wide page) the exhibit rows showed "Re..." for Record, and the checklist showed "M.." for Met. These rows are single lines that do not wrap, so the browser shrank every item in them. The short items (exhibit letter, lozenge, exhibit citation) now keep their full width and the description wraps. Checked live at 250%: every label reads whole.
 
 ### Verified live (development site, 4.35.0)
 - 63 of 63 demo disputes as intended; validation suite 10 of 10; the Incidents tab reads 38 disputes, $6,062.00, and 212 customers owed $30,859.00.

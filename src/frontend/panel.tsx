@@ -136,6 +136,10 @@ const letter = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : le
 const money = (d: Dispute) => formatAmount(d.amount, d.currency);
 const day = (iso: string) => iso.slice(0, 10);
 
+// Keeps a short label or lozenge at its full width in a row, so on a narrow page the longer text beside it
+// wraps instead of the label being cut to "Re...".
+const Keep = ({ children }: { children: React.ReactNode }) => <Box xcss={{ minWidth: 'max-content' }}>{children}</Box>;
+
 function Exhibit({ item, index }: { item: EvidenceItem; index: number }) {
   // Confluence page ids mean nothing to a reader; Jira keys and table rows do.
   const name = item.source.kind === 'confluence' && item.source.title ? item.source.title : item.source.key;
@@ -147,11 +151,15 @@ function Exhibit({ item, index }: { item: EvidenceItem; index: number }) {
   return (
     <Stack space="space.025">
       <Inline space="space.100" alignBlock="center">
-        <Text weight="bold">Exhibit {letter(index)}</Text>
+        <Keep>
+          <Text weight="bold">Exhibit {letter(index)}</Text>
+        </Keep>
         <Text>
           {EVIDENCE_LABEL[item.type] ?? item.type}: {described}
         </Text>
-        <Lozenge appearance={item.kind === 'inference' ? 'new' : 'default'}>{KIND_LABEL[item.kind]}</Lozenge>
+        <Keep>
+          <Lozenge appearance={item.kind === 'inference' ? 'new' : 'default'}>{KIND_LABEL[item.kind]}</Lozenge>
+        </Keep>
       </Inline>
       {item.meta?.quote && <Text>"{item.meta.quote}"</Text>}
       <Inline space="space.100">
@@ -167,14 +175,20 @@ function Requirement({ check, exhibitOf }: { check: CheckResult; exhibitOf: (e: 
   const cited = [check.evidence, ...check.contradictions].filter((e): e is EvidenceItem => !!e).map(exhibitOf).filter(Boolean);
   return (
     <Inline space="space.100" alignBlock="center">
-      <Lozenge appearance={s.appearance}>{s.text}</Lozenge>
+      <Keep>
+        <Lozenge appearance={s.appearance}>{s.text}</Lozenge>
+      </Keep>
       <Tooltip content={check.rule}>
         <Text>
           {check.label}
           {check.required ? '' : ' (supporting)'}
         </Text>
       </Tooltip>
-      {cited.length > 0 && <Text color="color.text.subtlest">Exhibit {[...new Set(cited)].join(', ')}</Text>}
+      {cited.length > 0 && (
+        <Keep>
+          <Text color="color.text.subtlest">Exhibit {[...new Set(cited)].join(', ')}</Text>
+        </Keep>
+      )}
     </Inline>
   );
 }
