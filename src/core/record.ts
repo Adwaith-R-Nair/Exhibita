@@ -58,6 +58,26 @@ export function reconcileRecord(stored: DisputeRecord | null, copy: DisputeRecor
   return copy ? { trust: 'unverified', record: null } : { trust: 'none', record: null };
 }
 
+/**
+ * How long to wait before reading both copies again when they differ. A save writes app storage and then the
+ * work item copy, so a read between the two writes sees them differ for a moment; that is not an edit.
+ */
+export const RECORD_RECHECK_MS = 1500;
+
+/**
+ * Reconcile, but confirm a mismatch with a second read before calling the copy changed. `read` returns the
+ * stored copy and the work item copy; `wait` pauses. Only the stored copy is ever returned.
+ */
+export async function reconcileSettled(
+  read: () => Promise<[DisputeRecord | null, DisputeRecord | null]>,
+  wait: (ms: number) => Promise<void>,
+): Promise<ReconciledRecord> {
+  const first = reconcileRecord(...(await read()));
+  if (first.trust !== 'copy-changed') return first;
+  await wait(RECORD_RECHECK_MS);
+  return reconcileRecord(...(await read()));
+}
+
 /** Why Exhibita won't use a record, in plain English. Shared by the panel, validator and agent actions. */
 export const UNTRUSTED_RECORD_MESSAGE: Record<'unverified' | 'none', string> = {
   unverified:

@@ -50,6 +50,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 31 | "Remove demo data" stopped twice with a 25 second timeout | The last call deleted intake markers one by one, four projects, a space and the SQL rows in one request; the extra ledger queries tipped it over | The record sweep deletes a page in parallel, and the end of removal is one bounded call per phase, resumable | `20d9a56`, `71c2a64` | Live run |
 | 32 | After a rebuild, every dispute lost its customer messages; 60 of 63 reached their intended recommendation | The app's JQL resolved the reused key SUP to the deleted project that had held it (as the app, the ticket opened and Browse was granted, yet "project = SUP" found nothing and "project = <id>" found it); a search as a user was correct | Source projects are searched by their current id from the project API, falling back to the key | `437f649` | "Check the demo disputes" after a rebuild, then narrowing the query live |
 | 33 | MCP clients signed in but could not list tools again ("not allowed to expose its tools") on the development site | Atlassian's MCP endpoint refuses an app installed in both Jira and Confluence on a site (known Atlassian issue). The 29 Nov workaround no longer survives reinstalling Confluence | None in the app. Tools list whenever the site has the Jira install only, so the MCP shot is filmed in that state and Confluence is installed again afterwards; `mcp/skill.md` says so | none | Live MCP client |
+| 34 | Right after "Collect evidence again" finished, the hero panel briefly showed "Record edited outside Exhibita" | A save writes app storage and then the work item copy; the panel read both between the two writes, saw them differ and called it an outside edit | A mismatch is read again after 1.5 seconds before it is reported; a real edit still differs on the second read | FIXSHA | Frame-by-frame review of a rehearsal take of the flip |
 
 ### Milestones reached
 
@@ -70,6 +71,20 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | Review round 1 fixed and verified live: 63 of 63 demo disputes as intended, validation 10/10, all 8 platform checks, the hero flips Fight to Accept, signed webhooks enforced | 27 Nov | `5a97064` to `1e9f426` |
 | 364 unit and validation tests passing | 27 Nov | `npm test` |
 | Panel header, causal chain and confirmation dialogs verified live; 437 tests passing | 2 Dec | `e892efc` to `20d9a56` |
+| 441 tests passing | 5 Dec | `npm test` |
+
+---
+
+## Rehearsal fixes (5 Dec 2026)
+
+### Fixed
+- **A false "Record edited outside Exhibita" warning after collecting evidence.** In the first rehearsal take of the hero flip, the panel showed the warning for one frame as collection finished, then dropped it. Saving a record writes Exhibita's own storage first and the work item copy second, and the panel's final read landed between the two writes. Reconciling now reads again after 1.5 seconds before it reports a changed copy (`reconcileSettled` in `src/core/record.ts`). Four new tests cover it, and they failed before the change. The next four takes, at 200% and 175%, showed no warning.
+
+### Verified live (development site, 4.35.0)
+- 63 of 63 demo disputes as intended; validation suite 10 of 10; the Incidents tab reads 38 disputes, $6,062.00, and 212 customers owed $30,859.00.
+
+### Learned
+- How long the panel shows Fight before Accept depends on when the server answers: about half a second in three takes, not at all in one. The edit can hold that frame if the cut needs it.
 
 ---
 

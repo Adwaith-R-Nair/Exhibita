@@ -3,7 +3,7 @@
 // its own: anyone who can edit the work item can rewrite it.
 
 import { kvs } from '@forge/kvs';
-import { reconcileRecord, type DisputeRecord, type ReconciledRecord } from '../core/record';
+import { reconcileSettled, type DisputeRecord, type ReconciledRecord } from '../core/record';
 import { getIssueId, readDisputeRecord, writeDisputeRecord } from './jira';
 
 /** Keyed by issue id, which survives the work item being moved to another project. */
@@ -23,6 +23,8 @@ export async function saveRecord(issue: { id: string; key: string }, record: Dis
 export async function loadRecord(issueKey: string, issueId?: string): Promise<ReconciledRecord> {
   const id = issueId ?? (await getIssueId(issueKey));
   if (!id) return { trust: 'none', record: null };
-  const [stored, copy] = await Promise.all([readStoredRecord(id), readDisputeRecord(issueKey)]);
-  return reconcileRecord(stored, copy);
+  return reconcileSettled(
+    () => Promise.all([readStoredRecord(id), readDisputeRecord(issueKey)]),
+    (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  );
 }

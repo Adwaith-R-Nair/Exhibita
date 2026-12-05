@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asDisputeRecord, canonicalJson, reconcileRecord, RECORD_SCHEMA_VERSION, type DisputeRecord } from '../../src/core/record';
+import { asDisputeRecord, canonicalJson, reconcileRecord, reconcileSettled, RECORD_RECHECK_MS, RECORD_SCHEMA_VERSION, type DisputeRecord } from '../../src/core/record';
 import { minor } from '../../src/core/types';
 
 const valid = {
@@ -64,5 +64,45 @@ describe('reconcileRecord', () => {
 
   it('reports no record when neither copy exists', () => {
     expect(reconcileRecord(null, null)).toEqual({ trust: 'none', record: null });
+  });
+});
+
+describe('reconcileSettled', () => {
+  const stored = { ...valid, dispute: { ...valid.dispute, amount: minor(8900) } } as unknown as DisputeRecord;
+  const older = { ...stored, collectedAt: null, evidence: [{ id: 'old' }] } as unknown as DisputeRecord;
+  const forged = { ...stored, evidence: [{ id: 'x', type: 'delivery', state: 'delivered' }] } as unknown as DisputeRecord;
+
+  // Each call returns the next pair of reads, as app storage and the work item would answer them.
+  const reads = (...pairs: Array<[DisputeRecord | null, DisputeRecord | null]>) => {
+    let i = 0;
+    return async () => pairs[Math.min(i++, pairs.length - 1)]!;
+  };
+  const waits: number[] = [];
+  const wait = async (ms: number) => {
+    waits.push(ms);
+  };
+
+  it('does not wait when the copies already match', async () => {
+    waits.length = 0;
+    expect(await reconcileSettled(reads([stored, stored]), wait)).toEqual({ trust: 'verified', record: stored });
+    expect(waits).toEqual([]);
+  });
+
+  it('reads again before warning, so a save caught between its two writes is not called an edit', async () => {
+    waits.length = 0;
+    expect(await reconcileSettled(reads([stored, older], [stored, stored]), wait)).toEqual({ trust: 'verified', record: stored });
+    expect(waits).toEqual([RECORD_RECHECK_MS]);
+  });
+
+  it('still flags a work item copy that differs on the second read', async () => {
+    waits.length = 0;
+    expect(await reconcileSettled(reads([stored, forged], [stored, forged]), wait)).toEqual({ trust: 'copy-changed', record: stored });
+    expect(waits).toEqual([RECORD_RECHECK_MS]);
+  });
+
+  it('never waits for a record Exhibita did not store', async () => {
+    waits.length = 0;
+    expect(await reconcileSettled(reads([null, forged]), wait)).toEqual({ trust: 'unverified', record: null });
+    expect(waits).toEqual([]);
   });
 });
