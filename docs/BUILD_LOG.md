@@ -74,10 +74,11 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | Panel header, causal chain and confirmation dialogs verified live; 437 tests passing | 2 Dec | `e892efc` to `20d9a56` |
 | 441 tests passing | 5 Dec | `npm test` |
 | Demo world rebuilt for the film (hero DSP-4); first filming session recorded; MCP shot recorded with the Confluence workaround, then all nine platform checks pass | 5 Dec | live |
+| Second filming session: gate refused the hero, DSP-56 pack built and submitted, 38 accepted, 212 refunds queued (SUP-28), cost bug DEP-4, test dispute DSP-64 with hold and triage notes | 5 Dec | live |
 
 ---
 
-## Filming, first session (5 Dec 2026)
+## Filming (5 Dec 2026)
 
 ### Built
 - **The demo world was rebuilt for the film** on the development site (4.41.0, the same commit as production 3.9.0). Jira assigned new keys: the hero is now **DSP-4** (249.00 USD, credit not processed, order ORD-10001), the fight case is **DSP-56** (189.00 USD, item not received), and the hero's support ticket is SUP-4.
@@ -89,8 +90,14 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 - **Rovo on DSP-56** argued the cardholder's side with cited exhibits (B, and E marked Inference), named no outside products and gave no odds.
 - **MCP**, with the workaround from "The MCP issue returns": uninstalling Exhibita from Confluence and turning tools off and on in Connected apps listed all six tools again, and `evaluate-rubric` on DSP-4 returned accept, checklist fight, `changedByChallenge` true, with the same reason as the panel, in 3.9 seconds. Exhibita was then installed in Confluence again, and all nine platform checks pass.
 
+### Verified live in the second session (the one-way actions, each done once)
+- **The submit gate refused the hero.** Moving DSP-4 from Collecting evidence to Submit to network failed with "Exhibita recommends accepting this dispute: The refund service marked REF-1001 as sent, but the processor shows no refund on the charge ch_demo_0001. ..." and the status stayed Collecting evidence.
+- **The defense pack for DSP-56** was built in under 3 seconds. The panel said "Defense pack ready ... Its fingerprint still matches the evidence", and the Confluence page is titled with DSP-56 and carries the SHA-256 line. DSP-56 then moved to Submitted with no refusal.
+- **Accept 38 disputes** counted down in steps of six (38, 32, 26, 20, 14, 8, 2) and finished in about 66 seconds with "All disputes accepted": no dispute left for review and no unfinished run. **Queue 212 refunds** finished in about 8 seconds and opened SUP-28. **File cost bug** created DEP-4, "DEP-1 has cost $6,062.00 in disputes so far", whose description says causation comes from explicit links, not from timing.
+- **The first test dispute since the rebuild** became DSP-64 after 7 seconds. Exhibita's note on the held refund is an internal note, as fixed in `d912b02`, and the Exhibita Analyst triage note (Recommendation: Accept, exhibits B and C cited, coverage Weak, no odds) had landed by the time the comments were opened, about 30 seconds after the send.
+
 ### Open
-- **The Incidents tab jump** is still not explained. The film's accept and queue shots frame the bottom of the tab, where the progress line and the result are, and the shot is restored if the page jumps.
+- **The Incidents tab jump** is still not explained. It happened again right after confirming Accept and right after confirming Queue, and not after File cost bug, as in the rehearsal. The film's shots frame the bottom of the tab, and the view was put back within a second each time.
 
 ---
 
