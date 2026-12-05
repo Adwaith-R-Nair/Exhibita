@@ -88,8 +88,15 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 ### Verified live (development site, 4.35.0)
 - 63 of 63 demo disputes as intended; validation suite 10 of 10; the Incidents tab reads 38 disputes, $6,062.00, and 212 customers owed $30,859.00.
 
+- Session B run end to end: the submit gate refused the hero ("Exhibita recommends accepting this dispute: The refund service marked REF-1001 as sent, ..."), the defense pack for DSP-47 built in under 2.5 seconds and its page names DSP-47 with the SHA-256 line, DSP-47 then submitted. Accept 38 disputes finished with every dispute accepted and none left for review, Queue 212 refunds opened SUP-28, and File cost bug created DEP-4, "DEP-1 has cost $6,062.00 in disputes so far", linked to DEP-1.
+- The MCP shot works with the Jira install alone: six tools, and `evaluate-rubric` on DSP-12 returns accept, checklist fight, changed by the challenge.
+
+### Open
+- **The Incidents tab jumped to the top of the page** a quarter of a second after confirming Accept and after confirming Queue, so the progress line and the result went off screen. File cost bug did not jump. A temporary probe on the development site (a dialog and a fake busy state, with the trigger disabled or not, a spinner, and a read-only resolver call) did not jump in six runs, so the cause is not found yet.
+
 ### Learned
 - How long the panel shows Fight before Accept depends on when the server answers: about half a second in three takes, not at all in one. The edit can hold that frame if the cut needs it.
+- Stopping `forge tunnel` by killing its process leaves Forge routing the development app to the local machine, and the page never loads. Only Ctrl+C in a terminal ("Tunnel stopped.") clears it.
 
 ---
 
