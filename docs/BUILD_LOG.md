@@ -76,6 +76,25 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 443 tests passing (31 files) | 5 Dec (`32e54c7`) | `npm test` |
 | Demo world rebuilt for the film (hero DSP-4); first filming session recorded; MCP shot recorded with the Confluence workaround, then all nine platform checks pass | 5 Dec | live |
 | Second filming session: gate refused the hero, DSP-56 pack built and submitted, 38 accepted, 212 refunds queued (SUP-28), cost bug DEP-4, test dispute DSP-64 with hold and triage notes | 5 Dec | live |
+| Voiceover recorded (64 takes, 43 lines); first full cut with sound, 3:58, -14 LUFS, captions | 6 Dec | cut v1 |
+
+---
+
+## Editing (6 Dec 2026)
+
+**Built**
+- The voiceover: 64 takes for 43 lines. Each take was transcribed locally and compared with the script to find slips; the clearest take of each line was kept.
+- A cut timed to the voice. Every shot grows or shrinks by moving its in or out point, never its speed, so nothing on screen happens faster than it did live. The flip still runs uncut at real speed from the click to three seconds after Accept.
+- Sound: room tone under everything, a royalty-free music bed placed so it drops out for the flip and fades on the last line, a few self-made tones, and captions. The film measures -14 LUFS, the level YouTube plays at.
+
+**Broke, then fixed**
+- The delivery ran slower than the script, which put the film at about 4:25. A gentle 10% tempo change (pitch unchanged) and shorter pauses inside lines bring it to 3:58.
+- Two clean-up filters (a time-stretcher and noise reduction) made some words harder to make out. Re-transcribing every processed line caught it; both were dropped.
+- Stretching one shot to fit a longer line ran past a click into the next page. The shot now grows from its other piece.
+- Crop marks landed in the middle of words. They now snap to whole words read from the frame, and are left off where running text has no room for them.
+
+**Open**
+- Two lines to re-record ("Accept all thirty-eight" and "That customer's refund..."), the card fonts, and a listening pass on speakers and earbuds.
 
 ---
 
