@@ -77,6 +77,22 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | Demo world rebuilt for the film (hero DSP-4); first filming session recorded; MCP shot recorded with the Confluence workaround, then all nine platform checks pass | 5 Dec | live |
 | Second filming session: gate refused the hero, DSP-56 pack built and submitted, 38 accepted, 212 refunds queued (SUP-28), cost bug DEP-4, test dispute DSP-64 with hold and triage notes | 5 Dec | live |
 | Voiceover recorded (70 takes, 43 lines, two lines re-recorded); full cut with sound, 3:59, -14 LUFS, captions, 4K master | 6 Dec | cut v1 |
+| Film rebuilt as motion graphics around the real footage (evidence room, the amber thread, 87 self-made sound effects) | 7 Dec | film v2 |
+
+---
+
+## Film v2 (7 Dec 2026)
+
+**Built**
+- The first cut was honest but plain: small crops of the app floating on black. The film is now rebuilt around one idea, Exhibita's own line "Every claim, an exhibit." It is set in a dark evidence room. The real app fills the frame, with the proof in focus and the rest of the page dimmed behind it, and kraft evidence tags name each exhibit.
+- One motif runs through it, an amber thread that only ever connects things that are really linked, the same rule the product follows. It stops short of the card in the opening, hits the workflow gate and stops, passes through when the gate opens, runs from the deploy to the incident to the disputes, and fans out to the 212 customers who never disputed.
+- Numbers count up, a field of 250 dots shows the 38 who disputed and the 212 who did not, and the lines that carry the argument land as full-frame type.
+- 87 sound effects (whooshes, stamps, a gate latch, ticks), all synthesised from noise and sine waves, placed from cue lists written next to each scene.
+- The voice, the music and every honest-timing rule from the first cut are unchanged: the flip still plays uncut in real time, and compressed waits are still labelled.
+
+**Broke, then fixed**
+- The first full render ran out of memory (ten renderers each decoding the footage twice). Four renderers with a capped frame cache finished in 23 minutes.
+- Blurring the page behind the proof was not enough to hide the twist in the opening: the word "Accept" was still readable. The opening shots use a heavier blur, and the FIGHT stamp lands where the word sits.
 
 ---
 
@@ -96,7 +112,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 - Two lines were re-recorded. "Refund" is now heard clearly. "Accept" and "except" differ only in their first vowel, and the transcriber still guesses "except" on every take, so the take was chosen by measuring that vowel: the most open one, matching an "accept" earlier in the film that the transcriber does hear correctly. The dialog on screen and the caption both say Accept.
 
 **Open**
-- A listening pass on speakers and earbuds, then the upload.
+- Superseded by film v2 (above).
 
 ---
 
