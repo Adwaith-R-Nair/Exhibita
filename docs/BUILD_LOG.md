@@ -76,7 +76,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 443 tests passing (31 files) | 5 Dec (`32e54c7`) | `npm test` |
 | Demo world rebuilt for the film (hero DSP-4); first filming session recorded; MCP shot recorded with the Confluence workaround, then all nine platform checks pass | 5 Dec | live |
 | Second filming session: gate refused the hero, DSP-56 pack built and submitted, 38 accepted, 212 refunds queued (SUP-28), cost bug DEP-4, test dispute DSP-64 with hold and triage notes | 5 Dec | live |
-| Voiceover recorded (64 takes, 43 lines); first full cut with sound, 3:58, -14 LUFS, captions | 6 Dec | cut v1 |
+| Voiceover recorded (70 takes, 43 lines, two lines re-recorded); full cut with sound, 3:59, -14 LUFS, captions, 4K master | 6 Dec | cut v1 |
 
 ---
 
@@ -93,8 +93,10 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 - Stretching one shot to fit a longer line ran past a click into the next page. The shot now grows from its other piece.
 - Crop marks landed in the middle of words. They now snap to whole words read from the frame, and are left off where running text has no room for them.
 
+- Two lines were re-recorded. "Refund" is now heard clearly. "Accept" and "except" differ only in their first vowel, and the transcriber still guesses "except" on every take, so the take was chosen by measuring that vowel: the most open one, matching an "accept" earlier in the film that the transcriber does hear correctly. The dialog on screen and the caption both say Accept.
+
 **Open**
-- Two lines to re-record ("Accept all thirty-eight" and "That customer's refund..."), the card fonts, and a listening pass on speakers and earbuds.
+- A listening pass on speakers and earbuds, then the upload.
 
 ---
 
