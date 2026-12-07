@@ -52,6 +52,8 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 33 | MCP clients signed in but could not list tools again ("not allowed to expose its tools") on the development site | Atlassian's MCP endpoint refuses an app installed in both Jira and Confluence on a site (known Atlassian issue). The 29 Nov workaround no longer survives reinstalling Confluence | None in the app. Tools list whenever the site has the Jira install only, so the MCP shot is filmed in that state and Confluence is installed again afterwards; `mcp/skill.md` says so | none | Live MCP client |
 | 34 | Right after "Collect evidence again" finished, the hero panel briefly showed "Record edited outside Exhibita" | A save writes app storage and then the work item copy; the panel read both between the two writes, saw them differ and called it an outside edit | A mismatch is read again after 1.5 seconds before it is reported; a real edit still differs on the second read | `0050b0d` | Frame-by-frame review of a rehearsal take of the flip |
 | 35 | At 250% zoom the exhibit lozenges read "Re..." and "Rec...", "Exhibit C" broke over two lines, and "Met" read "M.." | Each exhibit and checklist row is one row that does not wrap, so on a narrow page the browser shrank every item in it, labels included | Short labels, lozenges and exhibit citations keep their full width; the longer description beside them wraps | `39c004c` | 250% layout test in rehearsal |
+| 36 | On a brand-new site, Check the demo disputes reported 28 of 63; the flip dispute's neighbours read Investigate instead of Accept | Setup files 63 disputes at once and each collection writes the dispute record after every source, about 440 property writes in two seconds. Jira answered 429 to 45 of them; the write threw on the first 429, so 35 records were left half read | The record write retries 429 and brief 502/503/504 with Retry-After or backoff plus jitter (5 tests); the demo check names an unfinished collection instead of calling it a wrong recommendation | `a20bb9d` | Judge dry run on a fresh site, then `forge logs` |
+| 37 | Submit to network failed with Jira's own "couldn't find validator" message on the older demo site | That site's dispute workflow was created by the development install, so its validator points at the development environment. Setup reused it and warned that the submit check was missing | None needed for judges: a fresh site gets a workflow bound to the installed environment (checked). The warning on the setup page already says what to do | none | Judge dry run |
 
 ### Milestones reached
 
@@ -78,6 +80,27 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | Second filming session: gate refused the hero, DSP-56 pack built and submitted, 38 accepted, 212 refunds queued (SUP-28), cost bug DEP-4, test dispute DSP-64 with hold and triage notes | 5 Dec | live |
 | Voiceover recorded (70 takes, 43 lines, two lines re-recorded); full cut with sound, 3:59, -14 LUFS, captions, 4K master | 6 Dec | cut v1 |
 | Film rebuilt as motion graphics around the real footage (evidence room, the amber thread, 87 self-made sound effects) | 7 Dec | film v2 |
+
+---
+
+## Judge dry run (7 Dec 2026)
+
+### Built
+- Installed the production app from the judge link on two clean sites: a brand-new free site with no Rovo, and the older demo site with its development install and demo data removed first.
+- Walked the whole judge path. Setup took 1 min 50 s on both. On the older site: 63 of 63, validation 10 of 10, the flip, the incident (queue 212, accept 38, cost bug filed as DEP-4), the defense pack with a SHA-256 fingerprint, a test dispute that appeared in 7 s with the held-refund note, the command center, and both Rovo agent entries answering from live data. On the fresh site: the flip and the submit refusal with Exhibita's own reason.
+- Docs brought in line with what judges see: one install dialog now adds Jira and Confluence together, setup is about 2 minutes, the Rovo agent is listed twice on a site with both products, a requirements line, a 15-minute orientation box, and a list of spot-check orders that are not on the scripted path.
+- Command center: the ready-to-submit tile's subline now says it counts all open disputes.
+
+### Broke
+- 28 of 63 on the fresh site (row 36). Collect evidence again fixed each one, which pointed at collection rather than the decision engine; the logs showed 45 rate-limited record writes in two seconds.
+- On a brand-new site the Confluence half of the install failed once; Install again succeeded. Probably the site was still provisioning. Documented.
+
+### Fixed
+- `a20bb9d`: the record write retries rate limits. The new tests failed before the change.
+
+### Learned
+- A site that has had demo data before does not show load problems that a brand-new site does. Dry runs need a fresh site.
+- Typing into Rovo's agent search while focus is on the work item sends Jira keyboard shortcuts ("i" assigns the item to you). Harmless, but click into the field first.
 
 ---
 

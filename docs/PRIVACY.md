@@ -25,7 +25,7 @@ The customer names and emails in the demo data belong to synthetic customers, no
 Exhibita reads Jira and Confluence data only through Atlassian's APIs and, where an action is taken on a user's behalf, with that user's permissions.
 
 ## Rovo and MCP
-If your site has Rovo, the Exhibita Analyst agent and the app's MCP tools read the same evidence to explain a recommendation. They are read-only and respect each user's Jira permissions. Rovo is provided by Atlassian under Atlassian's own terms; Exhibita sends nothing to any other AI service. MCP access is off until a site admin turns it on in Atlassian Administration.
+If your site has Rovo, the Exhibita Analyst agent and the app's MCP tools read the same evidence to explain a recommendation. They are read-only and respect each user's Jira permissions. Rovo is provided by Atlassian under Atlassian's own terms; Exhibita sends nothing to any other AI service. MCP access is off until an admin (site or organization) turns it on in Atlassian Administration: Apps, then Sites, then your site, then Connected apps, then Exhibita.
 
 ## Logs
 Exhibita writes operational logs (for example a refused webhook and why) to Forge's logging. If a site admin allows log sharing in Atlassian Administration, the developer can see those logs for up to 30 days to fix problems. Logs are written to avoid personal data.
