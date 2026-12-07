@@ -83,6 +83,14 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## Judge-readiness review (7 Dec 2026)
+
+### Fixed
+- `b150a34`: the incidents view read "Accept 1 disputes" when one dispute was left; counts of disputes, refunds and customers now take the right number. The workflow no longer says Submit to network sends the defense to the card network: it marks the defense as submitted in the processor's portal, which is all Exhibita does. Setup copy gives the real 63 disputes and about 2 minutes.
+- `ad1cf9f`: the README walked the incident before the test dispute, so it said Accept 38 where the testing steps said Accept 39. Both now follow one order: the flip, the defense pack, queue the refunds, a test dispute, then accept all 39 and file the cost bug. A scratch run of `generateWorld` (seed 20261126) confirmed the counts in that order: the test dispute goes to ORD-10039 ($89.00), giving 39 disputes, 211 customers not yet disputed and a cost bug of $6,166.00 with fees.
+
+---
+
 ## Judge dry run (7 Dec 2026)
 
 ### Built
