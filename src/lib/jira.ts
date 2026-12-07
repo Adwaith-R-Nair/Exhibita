@@ -2,6 +2,7 @@
 
 import api, { route } from '@forge/api';
 import { chooseWorkType, type WorkTypeOption } from '../core/intake/issue-type';
+import { withRateRetry } from '../core/rate-retry';
 import { asDisputeRecord, RECORD_PROPERTY_KEY, type DisputeRecord } from '../core/record';
 
 export class JiraError extends Error {
@@ -164,11 +165,13 @@ export async function readDisputeRecord(issueKey: string, as: Requester = api.as
 }
 
 export async function writeDisputeRecord(issueKey: string, record: DisputeRecord, as: Requester = api.asApp()): Promise<void> {
-  const res = await as.requestJira(route`/rest/api/3/issue/${issueKey}/properties/${RECORD_PROPERTY_KEY}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(record),
-  });
+  // Collection writes the record after every source, so a burst of disputes (demo setup, a processor
+  // backlog) can be rate limited. The PUT is safe to repeat; retry instead of leaving a half-read record.
+  const body = JSON.stringify(record);
+  const res = await withRateRetry(
+    () => as.requestJira(route`/rest/api/3/issue/${issueKey}/properties/${RECORD_PROPERTY_KEY}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }),
+    (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  );
   if (!res.ok) throw new JiraError(`Writing dispute record on ${issueKey}`, res.status, await res.text());
 }
 

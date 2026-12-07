@@ -39,7 +39,10 @@ export async function checkDemo(): Promise<DemoCheck | null> {
         }
         result.found += 1;
         const loaded = await evaluateIssue(issue);
-        const actual = loaded.verdict?.recommendation ?? `no trusted record (${loaded.trust})`;
+        // A record whose collection did not finish says so, rather than reading as a wrong recommendation.
+        const actual = loaded.record && loaded.record.collectedAt === null
+          ? 'evidence not fully collected; open it and choose Collect evidence again'
+          : (loaded.verdict?.recommendation ?? `no trusted record (${loaded.trust})`);
         if (actual === d.expected) result.matching += 1;
         else result.mismatches.push({ issueKey: issue, externalId: n.dispute.externalId, scenario: d.scenario, expected: d.expected, actual });
       }),
