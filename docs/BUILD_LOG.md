@@ -96,7 +96,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 - On a brand-new site the Confluence half of the install failed once; Install again succeeded. Probably the site was still provisioning. Documented.
 
 ### Fixed
-- `a20bb9d`: the record write retries rate limits. The new tests failed before the change.
+- `a20bb9d`: the record write retries rate limits. The new tests failed before the change. Deployed to production as 3.10.0, then verified on the fresh site: Remove demo data, Set up demo data again (2 min 5 s), and the first check read 63 of 63. `forge logs` for the run showed 63 disputes created, no failed collections and no 429s. The defense pack, Submit to network on ORD-10252 and a test dispute (5 s) all worked there too.
 
 ### Learned
 - A site that has had demo data before does not show load problems that a brand-new site does. Dry runs need a fresh site.
