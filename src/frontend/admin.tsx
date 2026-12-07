@@ -113,7 +113,7 @@ function DemoData() {
       <Heading size="medium">Demo data</Heading>
       <Text>
         Builds a synthetic demo world: the Disputes, Customer support, Incidents and Deploys projects, policy pages in Confluence, orders and
-        payments, and about 60 disputes with their evidence. Takes a few minutes. Keep this page open while it runs.
+        payments, and 63 disputes with their evidence. Takes about 2 minutes. Keep this page open while it runs.
       </Text>
       <Box>
         <Button appearance="primary" isDisabled={running || done} onClick={go}>

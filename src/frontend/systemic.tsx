@@ -56,6 +56,8 @@ type Pending = { incidentKey: string; action: 'accept' | 'refunds' | 'bug' } | n
 
 const browse = (key: string) => `/browse/${key}`;
 const money = formatAmount;
+/** "1 dispute", "2 disputes": a count with its noun in the right number. */
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -113,9 +115,9 @@ function Chain({ view }: { view: ClusterView }) {
       {!view.totalsWithheld && (
         <>
           <Arrow />
-          <ChainNode big={[`${blast.disputesSoFar} disputes`, labels.cost]} small={`including dispute fees (${labels.disputed} disputed)`} />
+          <ChainNode big={[count(blast.disputesSoFar, 'dispute'), labels.cost]} small={`including dispute fees (${labels.disputed} disputed)`} />
           <Arrow />
-          <ChainNode big={[`${blast.customersNotYetDisputed} customers`, `owed ${labels.owed}`]} small="have not disputed yet" emphasis />
+          <ChainNode big={[count(blast.customersNotYetDisputed, 'customer'), `owed ${labels.owed}`]} small="have not disputed yet" emphasis />
         </>
       )}
     </Inline>
@@ -165,21 +167,21 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
     accept:
       view.openToAccept > 0
         ? {
-            title: `Accept ${view.openToAccept} disputes?`,
-            lead: `Their banks have already returned the money. Exhibita cancels the ${stuck} stuck refunds on those payments, so no customer is paid twice.`,
+            title: `Accept ${count(view.openToAccept, 'dispute')}?`,
+            lead: `Their banks have already returned the money. Exhibita cancels the ${count(stuck, 'stuck refund')} on those payments, so no customer is paid twice.`,
             detail:
               "They are marked accepted in Jira as you, with the reason posted on each, and taken out of the proactive refund queue. Exhibita does not contact the processor: accept them in your processor's portal too. A dispute whose refund has reached the card since, or that was already submitted, is left for you to decide.",
             go: 'Accept them',
           }
         : {
-            title: `Cancel ${view.pendingRepairs} refunds still owed?`,
-            lead: `These disputes were already accepted. Exhibita cancels the ${view.pendingRepairs} refunds still owed on them, so no customer is paid twice.`,
+            title: `Cancel ${count(view.pendingRepairs, 'refund')} still owed?`,
+            lead: `These disputes were already accepted. Exhibita cancels the ${count(view.pendingRepairs, 'refund')} still owed on them, so no customer is paid twice.`,
             detail: 'Only refunds that have not reached the card are cancelled.',
             go: 'Cancel them',
           },
     refunds: {
-      title: `Queue refunds for ${blast.customersNotYetDisputed} customers?`,
-      lead: `Adds ${blast.customersNotYetDisputed} customers (${view.labels.owed}) to the proactive refund queue for the payments team. Exhibita does not move money.`,
+      title: `Queue refunds for ${count(blast.customersNotYetDisputed, 'customer')}?`,
+      lead: `Adds ${count(blast.customersNotYetDisputed, 'customer')} (${view.labels.owed}) to the proactive refund queue for the payments team. Exhibita does not move money.`,
       detail: 'It opens one tracking work item and cancels their stuck refunds, which the queued refunds replace.',
       go: 'Queue them',
     },
@@ -213,7 +215,7 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
 
         {view.totalsWithheld && (
           <SectionMessage appearance="information" title="Some totals are withheld">
-            <Text>{`This incident includes ${view.hiddenFromYou} disputes you do not have access to in Jira, so the cluster's totals are not shown to you. Actions you take apply only to the disputes you can see.`}</Text>
+            <Text>{`This incident includes ${count(view.hiddenFromYou ?? 0, 'dispute')} you do not have access to in Jira, so the cluster's totals are not shown to you. Actions you take apply only to the disputes you can see.`}</Text>
           </SectionMessage>
         )}
         <Chain view={view} />
@@ -280,23 +282,23 @@ function ClusterCard({ view, onChanged }: { view: ClusterView; onChanged: () => 
         <Inline space="space.100" shouldWrap>
           {view.openToAccept > 0 ? (
             <Button appearance="primary" isDisabled={!!busy} onClick={() => setConfirm({ incidentKey, action: 'accept' })}>
-              {`Accept ${view.openToAccept} disputes`}
+              {`Accept ${count(view.openToAccept, 'dispute')}`}
             </Button>
           ) : view.pendingRepairs > 0 ? (
             <Button appearance="primary" isDisabled={!!busy} onClick={() => setConfirm({ incidentKey, action: 'accept' })}>
-              {`Cancel ${view.pendingRepairs} refunds still owed on accepted disputes`}
+              {`Cancel ${count(view.pendingRepairs, 'refund')} still owed on accepted disputes`}
             </Button>
           ) : (
             <Lozenge appearance="success">All disputes accepted</Lozenge>
           )}
           {actions.refundsQueued ? (
             <Inline space="space.050" alignBlock="center">
-              <Lozenge appearance="success">{`${actions.refundsQueued.count} refunds queued`}</Lozenge>
+              <Lozenge appearance="success">{`${count(actions.refundsQueued.count, 'refund')} queued`}</Lozenge>
               {actions.refundsQueued.trackingKey && <Link href={browse(actions.refundsQueued.trackingKey)}>{actions.refundsQueued.trackingKey}</Link>}
             </Inline>
           ) : (
             <Button isDisabled={!!busy || blast.customersNotYetDisputed === 0} onClick={() => setConfirm({ incidentKey, action: 'refunds' })}>
-              {`Queue ${blast.customersNotYetDisputed} refunds`}
+              {`Queue ${count(blast.customersNotYetDisputed, 'refund')}`}
             </Button>
           )}
           {actions.costBug ? (
@@ -350,7 +352,7 @@ function CommandCenter({ view, onOpenIncidents }: { view: View | null; onOpenInc
         <Stack space="space.100">
           <Text>
             Exhibita works on card disputes that arrive from your payment processor. To try it without one, a Jira admin can build a synthetic
-            demo world (about 60 disputes with their evidence) from the setup page. To use it for real, send your processor's dispute webhooks to
+            demo world (63 disputes with their evidence) from the setup page. To use it for real, send your processor's dispute webhooks to
             the address on the same page.
           </Text>
           {queue.setupUrl && <Link href={queue.setupUrl}>Open the Exhibita setup page</Link>}
@@ -403,7 +405,7 @@ function CommandCenter({ view, onOpenIncidents }: { view: View | null; onOpenInc
       {top && (
         <SectionMessage appearance="warning" title={`Biggest systemic cause: ${top.cluster.incidentKey}${top.incidentTitle ? `, ${top.incidentTitle}` : ''}`}>
           <Text>
-            {`${top.blast.disputesSoFar} disputes (${top.labels.cost} with fees) and ${top.blast.customersNotYetDisputed} customers not yet disputed (${top.labels.owed} owed) trace to it.`}
+            {`${count(top.blast.disputesSoFar, 'dispute')} (${top.labels.cost} with fees) and ${count(top.blast.customersNotYetDisputed, 'customer')} not yet disputed (${top.labels.owed} owed) trace to it.`}
           </Text>
           <Box>
             <Button appearance="subtle" onClick={onOpenIncidents}>
