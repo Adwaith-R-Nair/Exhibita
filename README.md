@@ -85,7 +85,7 @@ If Exhibita is not installed in Confluence, setup tells you to install it.
 
   The agent only reads. It explains Exhibita's decision; it never makes one, and it cannot change anything.
 
-**MCP (optional):** an admin (site or organization) turns on "Expose tools to MCP-compatible apps" for Exhibita in Atlassian Administration: Apps, then Sites, then your site, then Connected apps, then Exhibita. The same six tools are available to Exhibita Analyst in Rovo, so MCP is not needed to try them. See [mcp/skill.md](mcp/skill.md), which also covers a known Atlassian issue for apps installed in both Jira and Confluence.
+**MCP (optional):** an admin (site or organization) turns on "Expose tools to MCP-compatible apps" for Exhibita in Atlassian Administration: Apps, then Sites, then your site, then Connected apps, then Exhibita. The same six tools are available to Exhibita Analyst in Rovo, so MCP is not needed to try them. With the one-link install (Jira and Confluence), Atlassian's MCP endpoint currently lists no tools, a known Atlassian issue; [mcp/skill.md](mcp/skill.md) gives the five-step workaround.
 
 **Remove demo data** on the setup page deletes only what setup created. To undo the steps marked "changes the demo", remove it and click **Set up demo data** again.
 

@@ -12,7 +12,13 @@ Exhibita exposes its read-only dispute tools over MCP through Atlassian's Forge 
 2. Add the server to your client: `https://mcp.atlassian.com/forge/0c0185eb-c3c6-4f56-a94d-39c45b26a884` (OAuth 2.1 sign-in with your Atlassian account).
 3. Ask a question, for example "Which disputes are due this week and weak?"
 
-**If the client signs in but lists no tools** (to try the tools without this, use Exhibita Analyst in Rovo chat, which has the same six) and reports that the app "is not allowed to expose its tools over the external MCP endpoint", the site has hit a known Atlassian issue with apps installed on both Jira and Confluence (acknowledged by Atlassian in November 2026). Until it is fixed: uninstall Exhibita from Confluence only, then turn tools off and on again in Connected apps. The tools then list and work. As of December 2026 installing Exhibita in Confluence again brings the error back, so use MCP while the site has the Jira install only and reinstall Confluence afterwards for defense packs and policy pages.
+**With the one-link install, expect no tools at first.** The install link adds Exhibita to both Jira and Confluence, and Atlassian's MCP endpoint currently refuses to list tools for an app installed in both: the client signs in, then reports that the app "is not allowed to expose its tools over the external MCP endpoint". Atlassian staff acknowledged this in November 2026 ([developer community thread](https://community.developer.atlassian.com/t/rovo-mcp-external-endpoint-returns-not-allowed-to-expose-its-tools-when-enable-tools-is-turned-on-while-the-app-is-connected-to-jira-confluence/103670)). To try the tools without any of this, use Exhibita Analyst in Rovo chat, which has the same six. To use MCP until it is fixed:
+
+1. In Atlassian Administration, open Apps, then Sites, then your site, then Connected apps, and search for Exhibita. Expand the Exhibita row: it has one row per product.
+2. Choose View app details on each row. The page says "Connected to" Jira or Confluence. On the Confluence one, choose Uninstall.
+3. On the Jira one, under Tools, turn "Expose tools to MCP-compatible apps" off and on again.
+4. Reconnect your MCP client. The six tools list and work.
+5. When you are done, open the install link again and install Exhibita in Confluence, which defense packs and policy pages need. As of December 2026 this brings the MCP error back.
 
 ## Tools
 
@@ -23,7 +29,7 @@ Exhibita exposes its read-only dispute tools over MCP through Atlassian's Forge 
 | `get-case-against` | "Argue the cardholder's side of DSP-12." | `issueKey` |
 | `find-related-disputes` | "Is DSP-12 part of a bigger problem? Which deploy caused it?" | `issueKey` |
 | `queue-summary` | "Which disputes are due this week and weak?" | `dueWithinDays`, `recommendation`, `weakOnly` (all optional) |
-| `why-we-lose` | "Why are we losing disputes?" | `topic` (optional; accepted but not used, the tool always summarizes every closed dispute) |
+| `why-we-lose` | "Why are we losing disputes?" | `topic` (optional and reserved; the tool always summarizes every closed dispute) |
 
 ## How to use the answers
 
