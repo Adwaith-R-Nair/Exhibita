@@ -397,7 +397,7 @@ function CommandCenter({ view, onOpenIncidents }: { view: View | null; onOpenInc
         <Stat value={`${queue.counts.total} open`} label={`${queue.atStake} at stake`} />
         <Stat value={`${queue.dueThisWeek} due this week`} label={`${queue.dueThisWeekAtStake} at stake`} />
         <Stat value={`${queue.counts.overdue} overdue`} label="past the respond-by date" />
-        <Stat value={`${queue.counts.readyToSubmit} ready to submit`} label={`${queue.counts.fight} to fight, ${queue.counts.accept} to accept, ${queue.counts.investigate} to investigate`} />
+        <Stat value={`${queue.counts.readyToSubmit} ready to submit`} label={`All open: ${queue.counts.fight} fight, ${queue.counts.accept} accept, ${queue.counts.investigate} investigate`} />
       </Inline>
 
       {top && (
