@@ -323,6 +323,13 @@ permissions:
 # app.rovo metadata (tag, description, keywords) is required for rovo:mcp apps from 5 Jan 2027.
 app:
   id: ari:cloud:ecosystem::app/0c0185eb-c3c6-4f56-a94d-39c45b26a884
+  # One installation across Jira and Confluence, so every module (including rovo:mcp) shares one app
+  # storage. Without it, a Confluence install is a separate installation with empty storage.
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   rovo:
     tag: dispute
     description: Builds cited card-chargeback defenses from Jira, JSM and Confluence evidence.
