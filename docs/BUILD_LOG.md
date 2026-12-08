@@ -96,7 +96,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ## One installation across Jira and Confluence, now in production (7 to 8 Dec 2026)
 
-Atlassian staff suggested, in a developer community thread, declaring `app.compatibility` (Jira required, Confluence optional) so an app on both products is one installation with one storage, rather than two installations. That clears the MCP issue above. (D-22)
+A developer community thread pointed the way. Its reporter's app declares `app.compatibility` (Jira required, Confluence optional), so Jira and Confluence are one installation, and its MCP tools listed when the toggle was turned on while that installation was Jira only. Atlassian staff replied that the error is unintended and that a fix was rolling out. Declaring the same compatibility makes Exhibita one installation with one storage rather than two, which clears the MCP issue above. (D-22)
 
 ### Built
 - **Staging first (7 Dec):** on the brand-new test site, staging installed in Jira with Confluence connected to the same installation. Setup gave 63 of 63 with the Confluence policy pages.
