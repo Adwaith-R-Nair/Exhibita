@@ -83,6 +83,17 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## Submitted to Codegeist 2026 (8 Dec 2026)
+
+### Built
+- **Submitted** to Codegeist 2026 in Apps for Specialized Industries, with the bonus entry Best app with Atlassian MCP. Project page: https://devpost.com/software/exhibita. Film: https://youtu.be/iZug8ibNJ7E.
+- The installation link in the submission is the production link from the README, with both products (`product=jira&product=confluence`), so judges get one installation and MCP lists the tools without a workaround (D-22).
+
+### Changed
+- Production is frozen from here until judging ends: no further production deploys. Fixes, if any, go to development and staging only.
+
+---
+
 ## One installation across Jira and Confluence, now in production (7 to 8 Dec 2026)
 
 Atlassian staff suggested, in a developer community thread, declaring `app.compatibility` (Jira required, Confluence optional) so an app on both products is one installation with one storage, rather than two installations. That clears the MCP issue above. (D-22)
