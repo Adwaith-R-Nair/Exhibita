@@ -12,13 +12,7 @@ Exhibita exposes its read-only dispute tools over MCP through Atlassian's Forge 
 2. Add the server to your client: `https://mcp.atlassian.com/forge/0c0185eb-c3c6-4f56-a94d-39c45b26a884` (OAuth 2.1 sign-in with your Atlassian account).
 3. Ask a question, for example "Which disputes are due this week and weak?"
 
-**With the one-link install, expect no tools at first.** The install link adds Exhibita to both Jira and Confluence, and Atlassian's MCP endpoint currently refuses to list tools for an app installed in both: the client signs in, then reports that the app "is not allowed to expose its tools over the external MCP endpoint". Atlassian staff acknowledged this in November 2026 ([developer community thread](https://community.developer.atlassian.com/t/rovo-mcp-external-endpoint-returns-not-allowed-to-expose-its-tools-when-enable-tools-is-turned-on-while-the-app-is-connected-to-jira-confluence/103670)). To try the tools without any of this, use Exhibita Analyst in Rovo chat, which has the same six. To use MCP until it is fixed:
-
-1. In Atlassian Administration, open Apps, then Sites, then your site, then Connected apps, and search for Exhibita. Expand the Exhibita row: it has one row per product.
-2. Choose View app details on each row. The page says "Connected to" Jira or Confluence. On the Confluence one, choose Uninstall.
-3. On the Jira one, under Tools, turn "Expose tools to MCP-compatible apps" off and on again.
-4. Reconnect your MCP client. The six tools list and work.
-5. When you are done, open the install link again and install Exhibita in Confluence, which defense packs and policy pages need. As of December 2026 this brings the MCP error back.
+**If the client signs in but lists no tools** ("not allowed to expose its tools over the external MCP endpoint"), Exhibita was installed before 8 December 2026 as two separate installations, one in Jira and one in Confluence, which Atlassian's MCP endpoint does not accept ([developer community thread](https://community.developer.atlassian.com/t/rovo-mcp-external-endpoint-returns-not-allowed-to-expose-its-tools-when-enable-tools-is-turned-on-while-the-app-is-connected-to-jira-confluence/103670)). Installs from the current link are one installation across Jira and Confluence and list all six tools. To move an older site: uninstall Exhibita from Confluence in Connected apps, open the installation link, tick Confluence, then turn the tools toggle off and on and reconnect.
 
 ## Tools
 

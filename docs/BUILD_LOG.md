@@ -83,15 +83,21 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
-## One installation across Jira and Confluence, tried in staging (7 Dec 2026)
+## One installation across Jira and Confluence, now in production (7 to 8 Dec 2026)
 
-Atlassian staff suggested, in a developer community thread, declaring `app.compatibility` (Jira required, Confluence optional) so an app on both products is one installation with one storage, rather than two installations. That might also clear the MCP issue above. Tried it without touching production:
+Atlassian staff suggested, in a developer community thread, declaring `app.compatibility` (Jira required, Confluence optional) so an app on both products is one installation with one storage, rather than two installations. That clears the MCP issue above. (D-22)
 
-- **On a branch only** (`compat-experiment`, not merged): the manifest declares `compatibility: jira: required: true, confluence: required: false`. `forge lint` passes. Deployed to the staging environment, not production, because the change is one-way while any installation exists and needs every production Confluence installation removed first.
-- **On the brand-new test site:** removed the demo data, uninstalled production, then installed staging in Jira and connected Confluence to the same installation. Connected apps shows one Exhibita with "2 connections", Jira required and Confluence connected.
-- **Setup and the check pass on it:** setup finished with 63 of 63 disputes queued, Confluence policy pages included, and the demo check gave 63 of 63. So one installation reaches Confluence as before.
-- **MCP not yet proven:** tools are enabled on that installation. The MCP client's saved sign-in was for another site and still got the old error; confirming needs a fresh OAuth sign-in for the test site, left for a person to do.
-- **Decision pending:** if MCP lists tools there, moving production means uninstalling Exhibita from Confluence on every production site, deploying, and reconnecting Confluence. Until then the documented workaround stands, and `mcp/skill.md` now says plainly that the one-link install hits the issue and gives the exact clicks.
+### Built
+- **Staging first (7 Dec):** on the brand-new test site, staging installed in Jira with Confluence connected to the same installation. Setup gave 63 of 63 with the Confluence policy pages.
+- **MCP proven (8 Dec):** after a fresh OAuth sign-in for that site, the MCP client listed all six staging tools and `queue-summary` returned the queue (63 disputes, 12 Fight, 40 Accept, 11 Investigate). The error came from the two-installation layout, not the tools.
+- **Production moved (8 Dec):** removed the separate production Confluence installs on the two demo sites, deployed production with the new manifest, and connected Confluence to each Jira installation. Both show one installation, "Jira (required)" plus Confluence. This deploy also shipped the plural and setup-copy fixes from the judge-readiness review.
+- **Judge path, end to end:** on the test site, removed the demo data and the staging install, then installed from the public link. The dialog now installs Jira and offers Confluence as a box to tick (unticked by default); ticked it, and both installed in one go. Setup finished 63 of 63. Turned on the tools in Connected apps, where Exhibita shows "2 connections". The MCP client listed the six production tools, and `evaluate-rubric` answered in 4.2 s, including the "overlapped, but is not linked" note.
+
+### Broke
+- **Setup stopped once** at step 3 ("Jira took longer than Forge allows for one request") right after the previous demo projects were deleted on that site. Clicking the button again resumed and finished. The setup page already explains this.
+
+### Changed in the docs
+- Install steps say to tick Confluence. `mcp/skill.md` drops the five-step workaround and keeps one paragraph for sites installed before 8 Dec.
 
 ## Judge-readiness review (7 Dec 2026)
 
