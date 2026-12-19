@@ -219,6 +219,61 @@ describe('the workflow scheme', () => {
     return s;
   }
 
+  // An installed workflow has a global New status Jira can map to.
+  beforeEach(() => { site.statuses.push({ id: '1000', name: 'New', statusCategory: 'TODO' }); });
+  const sharedName = 'Exhibita dispute workflow';
+  const isolated = sharedName + ' (env-id)';
+  const check = (env: string) => ({
+    ruleKey: 'forge:expression-validator',
+    parameters: { key: 'ari:cloud:ecosystem::extension/app-id/' + env + '/static/exhibita-submit-validator' },
+  });
+  const flow = (name: string, validators: unknown[]) => ({ name, transitions: [{ name: 'Submit to network', validators }] });
+
+  it.each(['other environment', 'missing check', 'both environments'])('keeps the original workflow and maps only this installation’s check (%s)', async (which) => {
+    const rules = which === 'missing check' ? [] : [check('other')];
+    if (which === 'both environments') rules.push(check('env-id'));
+    const original = flow(sharedName, rules);
+    site.workflows.push(structuredClone(original));
+    const s = scheme(null);
+    expect((await runSetup()).status).toBe('done');
+    expect(Object.values(s.live)).toEqual([isolated]);
+    expect(site.workflows[0]).toEqual(original);
+    expect(site.workflows).toHaveLength(2);
+    expect(site.workflows[1]).toMatchObject({ name: isolated, transitions: expect.arrayContaining([
+      expect.objectContaining({ name: 'Submit to network', validators: [expect.objectContaining({ parameters: expect.objectContaining(check('env-id').parameters) })] }),
+    ]) });
+  });
+
+  it('resumes its own draft without changing the other installation or creating a third workflow', async () => {
+    site.workflows.push(flow(sharedName, [check('production')]), flow(isolated, [check('env-id')]));
+    const s = scheme(null);
+    let offline = true;
+    httpHooks.unshift((q) => (offline && q.path.endsWith('/draft/publish') ? reply(500, {}) : undefined));
+    expect((await runSetup()).status).toBe('failed');
+    expect(Object.values(s.draft!)).toEqual([isolated]);
+    offline = false;
+    expect((await runSetup()).status).toBe('done');
+    expect(s.publishes).toBe(1);
+    expect(site.workflows).toHaveLength(2);
+  });
+
+  it('never publishes if neither workflow has this installation’s validator', async () => {
+    site.workflows.push(flow(sharedName, [check('other')]), flow(isolated, []));
+    const s = scheme(null);
+    const r = await runSetup();
+    expect(r.status).toBe('failed');
+    expect(r.error).toMatch(/submit check/i);
+    expect(s.publishes).toBe(0);
+  });
+
+  it('does not map a newly created workflow if Jira did not keep its submit check', async () => {
+    const s = scheme(null);
+    httpHooks.unshift((q) => q.path.endsWith('/workflows') && site.workflows.length > 0
+      ? reply(200, { workflows: [flow(sharedName, [])] }) : undefined);
+    expect((await runSetup()).status).toBe('failed');
+    expect(s.publishes).toBe(0);
+  });
+
   it('an admin\'s own unfinished draft is never published or edited: setup stops and says what to do', async () => {
     addProject('DSP');
     const s = scheme({ '1': 'Half-finished workflow' });

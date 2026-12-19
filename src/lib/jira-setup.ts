@@ -252,23 +252,34 @@ async function lookUpStatuses(as: Requester): Promise<ExistingStatus[]> {
   return [...byId.values()];
 }
 
-export type WorkflowSetup = { workflowId: string; created: boolean; validator: 'present' | 'missing' };
+export type WorkflowSetup = { name: string; created: boolean };
 
-/** Create the dispute workflow with the submit validator, or report on the one that exists. */
+/** A global Jira workflow can outlive the demo or belong to a different Forge environment. */
 export async function ensureDisputeWorkflow(validatorKey: string, as: Requester = api.asUser()): Promise<WorkflowSetup> {
-  const existing = await findWorkflow(DISPUTE_WORKFLOW_NAME, as);
-  if (existing) {
-    return { workflowId: existing.id, created: false, validator: hasSubmitValidator(existing.transitions, validatorKey) ? 'present' : 'missing' };
+  let name = DISPUTE_WORKFLOW_NAME;
+  let existing = await findWorkflow(name, as);
+  if (existing && !hasSubmitValidator(existing.transitions, validatorKey)) {
+    // Leave that workflow and its other projects alone. The extension ARI contains the environment id.
+    const environment = validatorKey.split('/')[2];
+    if (!environment) throw new Error('Cannot identify the environment for the Exhibita submit check.');
+    name = `${DISPUTE_WORKFLOW_NAME} (${environment})`;
+    existing = await findWorkflow(name, as);
   }
-  const body = disputeWorkflowCreateBody({ statuses: planStatuses(await lookUpStatuses(as)), validatorKey, uuid: () => crypto.randomUUID() });
+  const missing = () => new Error(`Could not verify the Exhibita submit check for this installation in "${name}". Check the Submit to network transition in Jira, then resume setup.`);
+  if (existing) {
+    if (!hasSubmitValidator(existing.transitions, validatorKey)) throw missing();
+    return { name, created: false };
+  }
+  const body = disputeWorkflowCreateBody({ name, statuses: planStatuses(await lookUpStatuses(as)), validatorKey, uuid: () => crypto.randomUUID() });
   const created = await call<{ workflows: { id: string }[] }>(as, route`/rest/api/3/workflows/create`, 'Creating the dispute workflow', {
     method: 'POST',
     body,
   });
   const id = created.workflows[0]?.id;
   if (!id) throw new Error('Jira did not return the new workflow');
-  const check = await findWorkflow(DISPUTE_WORKFLOW_NAME, as);
-  return { workflowId: id, created: true, validator: check && hasSubmitValidator(check.transitions, validatorKey) ? 'present' : 'missing' };
+  const check = await findWorkflow(name, as);
+  if (!check || !hasSubmitValidator(check.transitions, validatorKey)) throw missing();
+  return { name, created: true };
 }
 
 interface WorkflowScheme {
@@ -300,14 +311,14 @@ async function countItemsOfType(project: ProjectSummary, typeId: string, as: Req
  * change through a draft that Jira publishes asynchronously, so this returns the publish task, polled
  * with publishTaskStatus on later calls; each resolver call stays well inside its time limit.
  */
-export async function startDisputeWorkflowMapping(project: ProjectSummary, typeId: string, as: Requester = api.asUser()): Promise<'already' | { taskId: string }> {
+export async function startDisputeWorkflowMapping(project: ProjectSummary, typeId: string, workflowName: string, as: Requester = api.asUser()): Promise<'already' | { taskId: string }> {
   const res = await call<{ values: { workflowScheme: WorkflowScheme; projectIds: string[] }[] }>(
     as, route`/rest/api/3/workflowscheme/project?projectId=${project.id}`, `Reading the workflow scheme of ${project.key}`,
   );
   const entry = res.values[0];
   if (!entry) throw new Error(`Project ${project.key} has no workflow scheme`);
   const scheme = entry.workflowScheme;
-  if (scheme.issueTypeMappings[typeId] === DISPUTE_WORKFLOW_NAME) return 'already';
+  if (scheme.issueTypeMappings[typeId] === workflowName) return 'already';
   if (entry.projectIds.length > 1) {
     throw new Error(`The workflow scheme "${scheme.name}" is shared with other projects. Give ${project.key} its own scheme, then resume setup.`);
   }
@@ -328,13 +339,13 @@ export async function startDisputeWorkflowMapping(project: ProjectSummary, typeI
     const draft = await call<SchemeMappings>(as, route`/rest/api/3/workflowscheme/${scheme.id}/draft`, 'Reading the workflow scheme draft').catch(() => {
       throw e;
     });
-    if (!draftIsOnlyOurs(scheme, draft, typeId)) {
+    if (!draftIsOnlyOurs(scheme, draft, typeId, workflowName)) {
       throw new Error(`The workflow scheme "${scheme.name}" of ${project.key} has unpublished changes that setup did not make. Publish or discard that draft in Jira, then resume setup.`);
     }
   });
   await call(as, route`/rest/api/3/workflowscheme/${scheme.id}/draft/issuetype/${typeId}`, 'Mapping the work type in the draft', {
     method: 'PUT',
-    body: { issueType: typeId, workflow: DISPUTE_WORKFLOW_NAME },
+    body: { issueType: typeId, workflow: workflowName },
   });
   const statusMappings = oldStatuses.filter((id) => id !== newStatusId).map((statusId) => ({ issueTypeId: typeId, statusId, newStatusId }));
   const task = await call<{ self: string }>(as, route`/rest/api/3/workflowscheme/${scheme.id}/draft/publish`, 'Publishing the workflow scheme', {

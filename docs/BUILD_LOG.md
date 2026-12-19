@@ -65,6 +65,7 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 46 | The panel still said Fight after collection ended | A preview outlived the run | Clear previews at completion or failure and ignore late replies | Local, D-21 | Reordered events and replies |
 | 47 | The queue missed a deadline or a change of day | The view only refreshed on user action | Schedule the next read from all visible deadlines and UTC midnight | Local, D-55 | Clock tests including a row beyond the first 15 |
 | 48 | An interrupted cancellation offered the refund again | The decision was saved before the queue update | Finish that row's cancellation on retry | Local, D-51 | Stories 2422001 and 2422005 |
+| 49 | Setup reused the wrong submit check on a site with two installations | Workflow names are global but each validator reads one environment | Verify the validator, isolate incompatible workflows and check the draft before publishing | D-07 | Live development setup and six failing tests |
 
 ### Milestones reached
 
@@ -98,6 +99,12 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | Film rebuilt as motion graphics around the real footage (evidence room, the amber thread, 87 self-made sound effects) | 7 Dec | film v2 |
 
 ---
+
+## Development installation on the judge test site (19 Dec 2026)
+
+The release review reopened before the submission deadline. An isolated development environment avoided changing either of the older installations on the filmed site. Jira and Confluence shared a single installation on the judge test site. All nine platform checks passed. Setup reached 63 of 63 recommendations and 10 of 10 validation cases, but step 5 warned that the existing workflow lacked this installation's submit check.
+
+Six new cases failed before the repair. Setup had treated the global workflow name as enough to map the dispute type. It now verifies the validator and uses an environment-specific workflow when the name is occupied by a different one. A missing or conflicting check on that second workflow stops publication. Existing workflow definitions are left alone.
 
 ## End-to-end checks with simulated services (19 Dec 2026)
 

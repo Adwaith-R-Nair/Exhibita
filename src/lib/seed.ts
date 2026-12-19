@@ -381,13 +381,10 @@ const workflow: Step = {
     }
     const validatorKey = validatorExtensionKey(ctx.localId, 'exhibita-submit-validator');
     const result = await ensureDisputeWorkflow(validatorKey, asUser());
-    if (result.validator === 'missing') {
-      state.notes.push('The dispute workflow exists without the Exhibita submit check. Add "Exhibita evidence complete" to the Submit to network transition in the workflow editor.');
-    }
     const typeId = state.refs['type:Dispute'];
     if (!typeId) throw new Error('The Dispute work type is missing; resume setup');
-    const mapping = await startDisputeWorkflowMapping(await projectOf(state, state.disputesKey), typeId, asUser());
-    if (mapping === 'already') return { done: true, message: `Workflow ${result.created ? 'created' : 'found'} and already used by Dispute; submit check ${result.validator}` };
+    const mapping = await startDisputeWorkflowMapping(await projectOf(state, state.disputesKey), typeId, result.name, asUser());
+    if (mapping === 'already') return { done: true, message: `Workflow ${result.created ? 'created' : 'found'} and already used by Dispute; submit check present` };
     state.refs['task:publish'] = mapping.taskId;
     await checkpoint();
     return { done: false, message: `Workflow ${result.created ? 'created' : 'found'}; publishing it for the Dispute work type` };

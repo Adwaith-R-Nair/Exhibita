@@ -91,6 +91,7 @@ export const isLostStatus = (name: string) => isStatusNamed('Lost', name);
 export const isSubmittedStatus = (name: string) => isStatusNamed('Submitted', name);
 
 export interface WorkflowCreateInput {
+  name?: string;
   /** What to reuse or create for each status, from planStatuses. */
   statuses: Record<StatusRef, PlannedStatus>;
   validatorKey: string;
@@ -98,7 +99,7 @@ export interface WorkflowCreateInput {
   uuid: () => string;
 }
 
-export function disputeWorkflowCreateBody({ statuses, validatorKey, uuid }: WorkflowCreateInput) {
+export function disputeWorkflowCreateBody({ statuses, validatorKey, uuid, name = DISPUTE_WORKFLOW_NAME }: WorkflowCreateInput) {
   const refs = Object.fromEntries(DISPUTE_STATUSES.map((s) => [s.ref, uuid()])) as Record<StatusRef, string>;
   let nextId = 1;
   const transition = (t: (typeof TRANSITIONS)[number]) => ({
@@ -127,7 +128,7 @@ export function disputeWorkflowCreateBody({ statuses, validatorKey, uuid }: Work
     }),
     workflows: [
       {
-        name: DISPUTE_WORKFLOW_NAME,
+        name,
         description: 'One card dispute from arrival to the network decision. Submit to network is gated by the Exhibita evidence check.',
         statuses: DISPUTE_STATUSES.map((s) => ({ statusReference: refs[s.ref], layout: { x: s.x, y: s.y }, properties: {} })),
         transitions: [
@@ -144,8 +145,16 @@ export function hasSubmitValidator(
   transitions: ReadonlyArray<{ name: string; validators?: ReadonlyArray<{ ruleKey: string; parameters?: Record<string, unknown> }> }>,
   validatorKey: string,
 ): boolean {
-  const submit = transitions.find((t) => t.name === SUBMIT_TRANSITION);
-  return !!submit?.validators?.some((v) => v.ruleKey === 'forge:expression-validator' && v.parameters?.key === validatorKey);
+  const submits = transitions.filter((t) => t.name === SUBMIT_TRANSITION);
+  // A second installation's check would also run and judge the dispute against a different store.
+  const module = validatorKey.slice(validatorKey.lastIndexOf('/'));
+  return submits.length > 0 && submits.every((t) => {
+    const rules = (t.validators ?? []).filter((v) => v.ruleKey === 'forge:expression-validator');
+    return rules.some((v) => v.parameters?.key === validatorKey) && !rules.some((v) => {
+      const key = v.parameters?.key;
+      return typeof key === 'string' && key !== validatorKey && key.endsWith(module);
+    });
+  });
 }
 
 /** The parts of a workflow scheme that decide which workflow each work type uses. */
@@ -158,11 +167,11 @@ export interface SchemeMappings {
  * Whether publishing this draft would change nothing but the dispute work type's workflow. True for a draft an
  * interrupted setup left; false when someone else's unfinished changes are in it, which are theirs to publish.
  */
-export function draftIsOnlyOurs(live: SchemeMappings, draft: SchemeMappings, typeId: string): boolean {
+export function draftIsOnlyOurs(live: SchemeMappings, draft: SchemeMappings, typeId: string, workflowName = DISPUTE_WORKFLOW_NAME): boolean {
   if (live.defaultWorkflow !== draft.defaultWorkflow) return false;
   const before = live.issueTypeMappings ?? {};
   const after = draft.issueTypeMappings ?? {};
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].every(
-    (id) => before[id] === after[id] || (id === typeId && after[id] === DISPUTE_WORKFLOW_NAME),
+    (id) => before[id] === after[id] || (id === typeId && after[id] === workflowName),
   );
 }

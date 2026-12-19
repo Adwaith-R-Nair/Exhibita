@@ -44,6 +44,8 @@ Each decision has an ID that commit subjects reference, for example `(D-04)`. A 
 
 **19 Dec 2026.** When Jira reports more ticket comments than it returns and the next page is empty, collection is incomplete. Before approval, compare the saved evidence by immutable work item id with the snapshot used for the check. After slow page lookups, a pack also requires the same visible, open work item and unchanged evidence before publication or reuse.
 
+**19 Dec 2026, live setup.** Jira shares named workflows across a site. Forge validators read the records of one environment. Setup may reuse a workflow only if every Submit to network transition has the right check and none has a conflicting Exhibita check. Otherwise use a workflow named for this environment. Verify a newly created workflow before mapping it. Stop if this check cannot be verified or if publishing would overwrite an unrelated draft.
+
 ## D-08: Never show a win percentage
 **Date:** 26 Nov 2026
 **Context:** Seeded or small-sample outcome data cannot support a probability, and a false number would undermine trust in everything else.
