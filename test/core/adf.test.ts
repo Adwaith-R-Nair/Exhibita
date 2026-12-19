@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { adfToText } from '../../src/core/sources/adf';
+import { adfToMarkedText, adfToText } from '../../src/core/sources/adf';
 
 describe('adfToText', () => {
+  it('marks quoted lines only where asked, at every depth', () => {
+    const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const doc = { type: 'doc', version: 1, content: [p('No.'), { type: 'blockquote', content: [p('It arrived.'), { type: 'paragraph', content: [{ type: 'text', text: 'one' }, { type: 'hardBreak' }, { type: 'text', text: 'two' }] }] }, p('It did not.')] };
+    expect(adfToMarkedText(doc).split('\n').filter(Boolean)).toEqual(['No.', '> It arrived.', '> one', '> two', 'It did not.']);
+    expect(adfToText(doc)).not.toContain('>');
+  });
+
   it('joins paragraphs with newlines and keeps the customer wording exact', () => {
     const doc = {
       type: 'doc',

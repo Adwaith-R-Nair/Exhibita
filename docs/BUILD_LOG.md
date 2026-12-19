@@ -54,6 +54,17 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | 35 | At 250% zoom the exhibit lozenges read "Re..." and "Rec...", "Exhibit C" broke over two lines, and "Met" read "M.." | Each exhibit and checklist row is one row that does not wrap, so on a narrow page the browser shrank every item in it, labels included | Short labels, lozenges and exhibit citations keep their full width; the longer description beside them wraps | `39c004c` | 250% layout test in rehearsal |
 | 36 | On a brand-new site, Check the demo disputes reported 28 of 63; the flip dispute's neighbours read Investigate instead of Accept | Setup files 63 disputes at once and each collection writes the dispute record after every source, about 440 property writes in two seconds. Jira answered 429 to 45 of them; the write threw on the first 429, so 35 records were left half read | The record write retries 429 and brief 502/503/504 with Retry-After or backoff plus jitter (5 tests); the demo check names an unfinished collection instead of calling it a wrong recommendation | `a20bb9d` | Judge dry run on a fresh site, then `forge logs` |
 | 37 | Submit to network failed with Jira's own "couldn't find validator" message on the older demo site | That site's dispute workflow was created by the development install, so its validator points at the development environment. Setup reused it and warned that the submit check was missing | None needed for judges: a fresh site gets a workflow bound to the installed environment (checked). The warning on the setup page already says what to do | none | Judge dry run |
+| 38 | An empty final search page could let a dispute through after support disappeared | A missing project returned the same empty list as a project with no matches | Verify the numeric id again on empty or multi-page results | Local, D-56 | Jira user search and a local validator reproduction |
+| 39 | A week included an overdue $32 and a status count included the current dispute | The read tools gave combined totals and individual rows | Give separate deadline totals and current statuses of the other disputes | Local, D-55 | Live answers and local checks of the tool output |
+| 40 | An old confirmation removed a new demo | Removal followed whichever setup was current | Check the setup the admin saw on every step | Local, D-58 | Two admin tabs before and during removal |
+| 41 | A $7 balance appeared as $22 | A legacy cancellation on the uncertain half of a duplicate took the $15 return | Count the return against the confirmed debt first | Local, D-51 | Refund histories and a reduced Incidents case |
+| 42 | Retried intake replaced another dispute or filed it twice | A reused Jira key outlived its project | Check the original id and the timing of an interrupted create | Local, D-52 | Eight combinations of moves, deletions, receipts and retry order |
+| 43 | Submit passed after a new collection failed or found a denial | The last read had started before the new collection | Recheck the saved record by id before approval | Local, D-07 | Delayed source reply |
+| 44 | A pack used evidence from before the case changed | Looking up an earlier page took time | Recheck the open case and evidence before publishing or reusing a pack | Local, D-07 | Delayed page lookup |
+| 45 | An incomplete support conversation passed the gate | Jira reported a comment but returned an empty page | Stop collection when the page ends early | Local, D-07 | Truncated response and recovery |
+| 46 | The panel still said Fight after collection ended | A preview outlived the run | Clear previews at completion or failure and ignore late replies | Local, D-21 | Reordered events and replies |
+| 47 | The queue missed a deadline or a change of day | The view only refreshed on user action | Schedule the next read from all visible deadlines and UTC midnight | Local, D-55 | Clock tests including a row beyond the first 15 |
+| 48 | An interrupted cancellation offered the refund again | The decision was saved before the queue update | Finish that row's cancellation on retry | Local, D-51 | Stories 2422001 and 2422005 |
 
 ### Milestones reached
 
@@ -76,10 +87,136 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 | Panel header, causal chain and confirmation dialogs verified live; 437 tests passing | 2 Dec | `e892efc` to `20d9a56` |
 | 441 tests passing | 5 Dec | `npm test` |
 | 443 tests passing (31 files) | 5 Dec (`32e54c7`) | `npm test` |
+| 544 tests passing (38 files), local branch only | 18 Dec | `npm test` |
+| 3,497 tests passing in 100 files, local branch only | 19 Dec | Full suite, type check, Forge lint and two consecutive reviews without a high or medium finding |
+| 3,505 tests passing in 100 files, local branch only | 19 Dec | Setup concurrency, site-specific evidence links and three simulations of the judging dates |
+| 3,519 tests passing in 100 files, local branch only | 19 Dec | Empty search pages, deadline and status counts, full suite, type check and Forge lint |
+| 3,552 tests passing in 101 files, local branch only | 19 Dec | Three judge dates, overlapping actions, refund and intake retries, type check and Forge lint |
 | Demo world rebuilt for the film (hero DSP-4); first filming session recorded; MCP shot recorded with the Confluence workaround, then all nine platform checks pass | 5 Dec | live |
 | Second filming session: gate refused the hero, DSP-56 pack built and submitted, 38 accepted, 212 refunds queued (SUP-28), cost bug DEP-4, test dispute DSP-64 with hold and triage notes | 5 Dec | live |
 | Voiceover recorded (70 takes, 43 lines, two lines re-recorded); full cut with sound, 3:59, -14 LUFS, captions, 4K master | 6 Dec | cut v1 |
 | Film rebuilt as motion graphics around the real footage (evidence room, the amber thread, 87 self-made sound effects) | 7 Dec | film v2 |
+
+---
+
+## End-to-end checks with simulated services (19 Dec 2026)
+
+The rendered pages drove the real handlers and intake consumer against synthetic Jira, Confluence, storage and queue responses. The walkthrough ran on 5 January, 31 January and 3 February 2027. Each run restored the demo after accepting 39 disputes and recording $6,166.00. All three kept 63 of 63 recommendations, 10 of 10 validation cases and the change from Fight to Accept for ORD-10001.
+
+The overlap test SHOWN-2 used to accept a pack built during an unfinished collection. It now expects the build to stop, then checks that a fresh build succeeds after collection. The final recommendation stays Fight. The last record checks narrow the interval where a change can be missed. Jira transitions and Confluence writes remain separate operations.
+
+## Search results and read-only answers (19 Dec 2026)
+
+### Observed on the submitted version
+- The existing demo matched 63 of 63 disputes, 10 of 10 validation cases and nine platform checks. Refreshing ORD-10001 showed Fight and then Accept. INC-1 had 38 disputes, $6,062.00 in cost and 212 customers owed $30,859.00. All three action dialogs were cancelled.
+- Signed-in Jira requests for a missing project returned 404 for the project and 200 with no matches for its search. An existing dispute was found by external id without a project clause. These requests do not establish app permissions or indexing time after creation.
+- One answer called five weak disputes worth $608.00 due this week, including $32.00 already overdue. Another gave 38 other disputes and listed statuses adding up to 39. Explicit follow-ups separated the groups correctly.
+
+### Reproduced and repaired locally
+- The validator allowed submission if support disappeared between lookup and an empty result. The first fix still trusted a match on an earlier page. Eight tests failed before their respective fixes. The reader now checks the numeric id and verifies it again after empty or multi-page searches. A separate check covered unchanged, renamed, replaced and missing projects with a nonempty last page.
+- The read tools now report upcoming, overdue and unknown deadline totals, plus the other disputes by current status when the whole incident is visible. Three tests failed before the change. One additional test checks four upcoming disputes worth $576.00 plus one overdue for $32.00. A 31-item check covered the list limit and visibility.
+- All 3,519 tests passed, as did type checking and Forge lint. Two shuffled follow-up runs passed 975 and 1,075 tests. A simulated judge run on each of 5 January, 31 January and 3 February reached the original demo numbers, accepted 39, filed the $6,166.00 cost bug and restored all 63 disputes after reset.
+- The fixes remain local. Check the extra project read against validator timing and verify the new answers in a development installation once releases are permitted.
+
+---
+
+## Evidence links on a reused process, local checks (19 Dec 2026)
+
+- Two synthetic sites used the same work item keys in one process. The second site's Jira and Confluence evidence links pointed to the first. A later submission also passed when the site address was unavailable. [Forge can reuse a process across sites](https://developer.atlassian.com/platform/forge/shared-responsibility-model/). These tests establish the code path only.
+- Removed the shared address cache. Every collection and fresh submission check asks Jira for the address once. The panel uses local paths for evidence from the released collector and keeps policy version numbers (D-54). Existing Confluence pages are unchanged.
+- Four new tests failed first. The full suite then passed 3,505 tests in 100 files. Type checking and Forge lint passed. Eight extra cases covered reused processes, site address failures, recovery and restricted pages.
+- Two more local reviews ran 910 tests in 31 files and 1,021 tests in 28 files in shuffled order. The first checked setup races, intake, source access and decisions. The second checked the gate, older records, removal, scale and page actions. Neither identified another high or medium defect.
+- With the local clock set to 5 January, 31 January and 3 February 2027, each demo reached 63 of 63 and 10 of 10. The recommendation split, the change for ORD-10001, submission checks, pack, refund hold, acceptance of 39 disputes, $6,166.00 cost bug and reset all passed.
+
+---
+
+## Overlapping setup requests, local checks (19 Dec 2026)
+
+- The installed SQL runner calls the schema endpoint twice for its own table and once for each of 23 migrations. That leaves no spare call if Forge counts all 25 against the [per-minute limit](https://developer.atlassian.com/platform/forge/limits-sql/).
+- A page that read the list just before the install event finished tried to make call 26. It now checks the list again after taking the lock. A missed storage read now retries the claim, and a call without confirmed ownership never releases another caller's lock (D-35).
+- Four new cases failed first, then passed. All 3,501 tests passed, as did type checking, Forge lint and 25 extra checks of overlapping calls and failed reads. Live quota accounting is still unverified.
+
+---
+
+## Stress testing and repeated review, not released (19 Dec 2026)
+
+Same local branch as the entry below. Nothing here is deployed, and none of it has been checked on a live site.
+
+### How it was tested
+- Every call the app makes was failed in turn, before and after it took effect, through setup, intake, collection, the bulk actions and removal. Random disputes were checked against rules that must always hold, and the real page code was run with slow, failed and repeated answers.
+- Then rounds of independent review: each reviewer attacks one area of the merged code, a second tries to disprove each finding, and only findings reproduced by a failing test or an unavoidable code path are fixed. Round 1 confirmed 66 reports, about 45 separate defects once repeats were removed. Round 2 confirmed 57 more, round 3 another 20, round 4 about 55 reports, six of them high, round 5 another 16, two of them high, and round 6 another 55, twelve of them high. Each set of fixes was itself attacked before it was merged, which caught one serious regression.
+- Random stories (refunds, disputes, credits and lost answers in any order) are checked against a separate count of what the customer is owed.
+
+### Broke
+- **Money:** accepting a small dispute could cancel a larger refund, one disputed amount could settle several refunds or both halves of a duplicate payment, and a refund on another charge could concede a dispute it had nothing to do with.
+- **Lost or doubled work:** a dispute could be dropped for good when a saved call lost its reply, or get two work items. Two incidents could queue one refund.
+- **Evidence:** who wrote a ticket message came from a property anyone who can edit the ticket can change, and a ticket opened after setup was never read while the record said there were none.
+- **Removal:** it trusted project keys, so it could delete something a person made later under the same key, and one refused page delete blocked it for good.
+- **Keys:** a Jira key was taken for the work item it once named. After a move and a project made again, removal could delete a person's own work item.
+- **Refund credits:** the processor gives one refunded total per charge, and the app kept working out again which refund that total had paid, from states its own actions change. An amount still owed could drop out of the queue, or two queued refunds could add up to more than was left. Four rounds each found a new form of this.
+- **Recorded facts:** an incident that was moved or deleted dropped out of the evidence without a word, so an Accept became a Fight that the submit gate let through.
+- **What a person sees:** a dispute somebody cannot open could be worked out from totals or action results. One failed read could hide the dispute queue, or leave the setup page loading for good.
+- **Merging found three more.** Each fix passed alone. Together, removing the demo deleted the collection progress of real disputes, because one change had split that entry into several and the other still looked for a single one; a retry was asked for with no valid delay, which could lose a dispute; and the reader for many records skipped a correction the reader for one makes, so two pages could name different card networks.
+
+### Fixed
+- D-26 to D-59 record the decisions. Each fix has a test that failed first.
+
+### Learned
+- When each round finds a new form of the same fault, the structure is wrong, not the last fix. Random stories with one order hid the refund faults that need two orders or two incidents.
+- A stand-in hides what it leaves out. The test Jira never moved a work item, and the test database dropped the indexes, so neither the key fault nor the cost of a query could show.
+- Parts that each pass their own tests can still disagree about a shared format, so the full suite, the failure sweep and a fresh review run again after every merge.
+
+### Result
+- The integration baseline passed 3,282 tests in 99 files. After the fixes, 3,497 tests in 100 files passed. Type checking and Forge lint passed.
+- In story 1200037 the worker could stop between the settlement and the queue update. Recalculating from the old row put $25 back on a charge the dispute already covered. Both the interrupted and uninterrupted paths now release $96 in the reported case. The test also varies the amount returned on the first charge.
+- New histories 1010029, 1010091 and 1010184 exposed stale keys and duplicate cleanup during removal. Refund stories 1300026, 1300088, 1630821, 1644069 and 1714474 exposed missing or misapplied balances after older writes. The last let an $89 dispute through for $40 of refunds. Each case passed on replay after the repairs.
+- The complete long run passed all seven failure scenarios, both money models over 130 seeds starting at 1809000, 200 site histories from 1554000, 60,000 decision comparisons with seed 111882 and 240,000 messages with seed 494105.
+- Round 7 found a high severity error. A denial about another order blocked submission on a confirmed delivery. Four failing ticket cases now pass, as do the six cases that must still block. The revised reader passed 240,000 further messages with seed 750913.
+- Rounds 8 and 9 were separate self-reviews of the merged code. Neither found a high or medium defect. Round 8 ran 822 tests plus 9,600 balance and ordering checks and five retry probes. Round 9 ran 1,100 tests plus 552 settlement cases, six archive checks and four policy changes after collection.
+- The local demo still gives 40 Accept, 12 Fight and 11 Investigate out of 63. ORD-10001 changes from Fight to Accept. INC-1 starts at 38 disputes, 212 customers and $6,062.00. The test dispute takes it to 39, 211 and $6,166.00.
+
+### Open
+- **To check live after the freeze**, because tests here run against stand-ins for Jira, Confluence and Forge:
+  - the new table changes, nested queries, conditional inserts, unions and changed row counts on Forge SQL, with 25 calls to the schema endpoint on a fresh site;
+  - how Jira reports a missing project or archived item, and a project without a security scheme;
+  - whether a delete follows a moved key and a recreated project reuses numbers;
+  - the actual workflow validator timeout;
+  - that Jira accepts the dispute id when a work item is created and finds it by search soon after, including after a lost reply;
+  - deleting single work items, projects and the Confluence space with the app's own permissions, and whether a deleted project's key is free at once;
+  - finding a later support ticket by the order id in its text;
+  - how long the queue really waits before it delivers a failed event again;
+  - page layout, work item links and screen reader labels in a real browser, and the agent's answers.
+- **Archive limit.** The owner kept the judge reset. The confirmation warns that an archived item after a gap of 400 numbers can be lost permanently.
+- **Retention.** The owner has yet to decide whether to add deletion of an individual real dispute.
+- **Owner's decision:** the app does not ask for the scope to delete single Confluence pages. Adding it makes a new major version that every site must approve. Without it, removal lists the demo pages left in a space that stays.
+
+---
+
+## Regression fixes, not released (18 Dec 2026)
+
+Work on a local branch. Production stays frozen until judging ends, so nothing here is deployed and none of it has been checked on a live site.
+
+### Broke
+- A second round of testing, aimed at failures and unusual data and not at the demo path, reported 32 findings, 16 of them serious. The common thread was money and timing: a part payment read as none or all, a confirmation that acted on more than it showed, a submit gate that stayed open on old evidence, and totals shown to people who cannot see every dispute.
+- Earlier testing missed them because the demo data has no part payments, no failing sources and no overlapping runs, and because the code between the pure core and Jira had no automated tests.
+
+### Built
+- An in-memory site for tests: app storage, SQL, Jira, Confluence, queue events and realtime, with a way to pause or fail any call. The real intake, collection, page and setup code runs against it, with all 63 demo disputes.
+
+### Fixed
+- **Verdicts (D-24):** part payments, unexplained credits, credits on another charge or after the dispute, charges the processor does not have, conflicting purchase dates, and networks or reasons with no checklist. Each now goes to a person.
+- **Submit gate (D-25):** stale evidence, overlapping runs, unreadable policies and later customer replies.
+- **Bulk actions (D-23):** reviewed tokens, eligibility, live credit check, access to the whole cluster, separate records for each action, plain messages when Jira refuses, and counts of only what is left to cancel.
+- **Duplicate payments:** a proactive refund goes on hold whether the dispute or the queueing comes first. If the hold fails, the event is delivered again.
+- **Queue and setup:** every open dispute is ranked before the list is cut, a Mastercard dispute is no longer labelled with a Visa code, setup refuses to start over existing records, and removal deletes only test disputes the setup page recorded.
+- Three independent reviews of the changes then found more, also fixed: a credit could hide a refund that was never sent, a refund with no charge on record dropped out of what is owed, a failed page reload discarded the result of a running action, and one count still reached the agent's answer.
+
+### Result
+- 544 tests pass, up from 448. Each fix had a test that failed first, apart from the page itself, which has no automated tests. The demo path gives the same figures as before: 40 Accept, 12 Fight and 11 Investigate, 212 customers, then 39 accepted for $6,166.00.
+
+### Open
+- A refund on hold has no way back to the queue if the dispute is fought and won. The dispute's note tells the team to pay it, but nothing tracks that.
+- To check live after the freeze: how Jira marks customer replies, redelivery after a failed hold, and the changed page and panel.
 
 ---
 

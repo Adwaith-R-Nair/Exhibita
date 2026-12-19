@@ -104,6 +104,27 @@ export type RefundStatus = 'requested' | 'approved' | 'initiated' | 'completed' 
 // voided: cancelled because the disputed amount was settled by accepting the chargeback, so a later
 // replay of stuck refunds cannot pay the customer twice (D-17, review D).
 
+/** How the reason stored on a voided refund starts: what cancelled it (F-02). */
+export const VOID_REASON = { accepted: 'Settled by accepting the chargeback', lost: 'Settled by losing the chargeback', replaced: 'Replaced by a proactive refund' } as const;
+
+/**
+ * Such a reason, or a note that ends with one, without the dispute that settled the refund: whoever reads it may not
+ * be allowed to see that one. The stored reason keeps it for the app's own use.
+ */
+export const withoutTheDispute = (text: string): string =>
+  [VOID_REASON.accepted, VOID_REASON.lost].reduce((left, how) => (left.includes(`${how} on `) ? left.slice(0, left.indexOf(`${how} on `) + how.length) : left), text);
+
+/** The queued refund that took a stuck one's place, and what the processor had refunded on the charge by then. */
+export interface QueuedInPlace {
+  incidentKey: string;
+  /** null when the earlier version recorded only the replacement incident. */
+  credited: number | null;
+  /** How much of that had paid this refund: the queued amount rests on it. Left out on links from before it was kept. */
+  share?: number;
+  /** What disputes settled of it, so the processor does not pay that part. Left out when they settled nothing. */
+  byDisputes?: number;
+}
+
 export interface RefundRow {
   /** REF-1001 */
   id: string;
@@ -248,6 +269,21 @@ export interface ObservedRefund extends RefundRow {
   /** The support ticket about this refund, if any. */
   ticketKey: string | null;
   ticketUrl?: string;
+  /** Left out when nothing was queued in its place, or it was before this was recorded. */
+  queued?: QueuedInPlace;
+  /** What disputes settled of it. Left out when none did, or it was before this was recorded. */
+  settled?: number;
+  /** The part of that which does not count any more, and the processor's total when it was settled, if that was kept. */
+  reopened?: { amount: number; credited: number | null };
+}
+
+/** A message as read back from a ticket. */
+export interface ObservedMessage {
+  /** unconfirmed: the customer may have written it, but nothing that cannot be changed says so. */
+  author: TicketMessage['author'] | 'unconfirmed';
+  at: string;
+  /** Null when Exhibita recorded the message but Jira no longer returns its text. */
+  text: string | null;
 }
 
 export interface ObservedTicket {
@@ -256,22 +292,37 @@ export interface ObservedTicket {
   /** The order the ticket is about, when known; tickets about other orders must not count (review B4). */
   orderId: string | null;
   createdAt: string;
-  messages: TicketMessage[];
+  messages: ObservedMessage[];
 }
 
 export interface ObservedIncident {
   key: string;
   url?: string;
+  /** Empty when Exhibita has no record of the incident, only a ticket's link to it. */
   title: string;
-  effect: IncidentEffect;
+  /**
+   * unknown: nothing shows what it did. Mostly one that Exhibita's own records link, whose work item was deleted,
+   * cannot be opened or is no incident any more (D-52). It then has no title or window either, only the dispute's date.
+   */
+  effect: IncidentEffect | 'unknown';
   windowStart: string;
   windowEnd: string | null;
   linkedDeploy: string | null;
+  /** The key the app's tables have for it, when its work item has another one now. A refund's linkedIncident is that one. */
+  recordedKey?: string;
   /**
    * explicit: an impact row or Jira link names this dispute's refund or charge.
+   * ticket: somebody linked a support ticket about this order to it, but no record says it touched the order's
+   * refunds or charges. A person decides; never a cause by itself.
    * none: it is here only because its window overlaps the purchase; never a cause.
    */
-  link: 'explicit' | 'none';
+  link: 'explicit' | 'ticket' | 'none';
+  /** The tickets that link it, for link 'ticket'. */
+  tickets?: string[];
+  /** Charges on this order, and the disputed one, that an impact row names. Missing or empty: the link names no charge. */
+  chargeIds?: string[];
+  /** All refunds the impact records name. One refund may be linked to several incidents. */
+  refundIds?: string[];
 }
 
 export interface ObservedPolicyVersion {
@@ -309,18 +360,26 @@ export interface CollectInput {
    * in particular no recorded absence) may come from them. Omitted when everything has been read.
    */
   pending?: readonly CollectSource[];
+  /**
+   * The key of the project that tickets, or incidents, are searched in, when it was deleted or is closed to the app.
+   * What our own tables name is still looked up one by one; what only a search finds there is not known.
+   */
+  closedProjects?: { tickets?: string; incidents?: string };
   dispute: Dispute;
   order: OrderRow | null;
   product: ProductRow | null;
-  /** Every charge on this order, plus the customer's other charges of the same amount within 7 days. */
+  /**
+   * Every charge on this order, plus the customer's other charges of the same amount within 7 days, plus the
+   * disputed charge itself when it is on another order.
+   */
   charges: ChargeRow[];
-  /** Refunds on this order. */
+  /** Refunds on this order, and those of the disputed charge when it is on another one. */
   refunds: ObservedRefund[];
   /** The customer's earlier orders, for Compelling Evidence 3.0. */
   priorOrders: PriorOrder[];
   /** Support tickets from this customer. */
   tickets: ObservedTicket[];
-  /** Incidents linked to this dispute, plus any whose window overlaps the purchase (link: 'none'). */
+  /** Incidents linked to this dispute or to a ticket about its order, plus any whose window overlaps the purchase (link: 'none'). */
   incidents: ObservedIncident[];
   /** Every version of every policy page. */
   policies: ObservedPolicyVersion[];

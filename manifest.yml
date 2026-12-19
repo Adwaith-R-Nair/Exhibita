@@ -75,7 +75,7 @@ modules:
           - key: ignored
             statusCode: 200
             contentType: application/json
-            body: '{"ignored": true, "detail": "Not a dispute event, so nothing to do."}'
+            body: '{"ignored": true, "detail": "Exhibita takes in charge.dispute.created only. This event was not kept."}'
           - key: method-not-allowed
             statusCode: 405
             contentType: application/json
@@ -83,7 +83,7 @@ modules:
           - key: not-configured
             statusCode: 503
             contentType: application/json
-            body: '{"error": "not-configured", "detail": "Create a webhook secret on the Exhibita setup page first."}'
+            body: '{"error": "not-configured", "detail": "On the Exhibita setup page, create a webhook secret and check that the disputes project exists."}'
           - key: missing-signature
             statusCode: 401
             contentType: application/json

@@ -81,8 +81,14 @@ export function planStatuses(existing: readonly ExistingStatus[]): Record<Status
 /** The names a status lookup must try, for every dispute status and its variant. */
 export const STATUS_NAMES_TO_LOOK_UP: readonly string[] = DISPUTE_STATUSES.flatMap((s) => [s.name, variant(s.name)]);
 
-/** True for the dispute workflow's accepted status, under either of its names. */
-export const isAcceptedStatus = (name: string) => [ 'Accepted', variant('Accepted') ].some((n) => n.toLowerCase() === name.trim().toLowerCase());
+/** True when a status name is this dispute status, under either of its names (a site's own spelling of the case is fine). */
+const isStatusNamed = (base: string, name: string) => [base, variant(base)].some((n) => n.toLowerCase() === name.trim().toLowerCase());
+
+/** The dispute workflow's accepted, won, lost and submitted statuses, under either of their names. */
+export const isAcceptedStatus = (name: string) => isStatusNamed('Accepted', name);
+export const isWonStatus = (name: string) => isStatusNamed('Won', name);
+export const isLostStatus = (name: string) => isStatusNamed('Lost', name);
+export const isSubmittedStatus = (name: string) => isStatusNamed('Submitted', name);
 
 export interface WorkflowCreateInput {
   /** What to reuse or create for each status, from planStatuses. */
@@ -140,4 +146,23 @@ export function hasSubmitValidator(
 ): boolean {
   const submit = transitions.find((t) => t.name === SUBMIT_TRANSITION);
   return !!submit?.validators?.some((v) => v.ruleKey === 'forge:expression-validator' && v.parameters?.key === validatorKey);
+}
+
+/** The parts of a workflow scheme that decide which workflow each work type uses. */
+export interface SchemeMappings {
+  defaultWorkflow?: string;
+  issueTypeMappings?: Record<string, string>;
+}
+
+/**
+ * Whether publishing this draft would change nothing but the dispute work type's workflow. True for a draft an
+ * interrupted setup left; false when someone else's unfinished changes are in it, which are theirs to publish.
+ */
+export function draftIsOnlyOurs(live: SchemeMappings, draft: SchemeMappings, typeId: string): boolean {
+  if (live.defaultWorkflow !== draft.defaultWorkflow) return false;
+  const before = live.issueTypeMappings ?? {};
+  const after = draft.issueTypeMappings ?? {};
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].every(
+    (id) => before[id] === after[id] || (id === typeId && after[id] === DISPUTE_WORKFLOW_NAME),
+  );
 }

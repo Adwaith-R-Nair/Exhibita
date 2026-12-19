@@ -93,22 +93,23 @@ export function observeWorld(world: DemoWorld, keys: WorldKeys): ObservedDispute
     const customerId = order.customerId;
 
     // charges: every charges row on the order, plus the customer's other charges of the same amount
-    // within 7 days of the disputed charge.
+    // within 7 days of the disputed charge, plus the disputed charge itself.
     const disputedCharge = world.charges.find((c) => c.id === dispute.chargeId);
     const anchor = time(disputedCharge?.chargedAt ?? order.purchasedAt);
     const charges: ChargeRow[] = world.charges
       .filter(
         (c) =>
           c.orderId === order.id ||
-          (c.customerId === customerId && c.amount === dispute.amount && Math.abs(time(c.chargedAt) - anchor) <= 7 * DAY),
+          c.id === dispute.chargeId ||
+          (c.customerId === customerId && c.amount === (disputedCharge?.amount ?? dispute.amount) && Math.abs(time(c.chargedAt) - anchor) <= 7 * DAY),
       )
       .sort(byTimeThenId((c) => c.chargedAt, (c) => c.id));
-    const orderChargeIds = new Set(charges.filter((c) => c.orderId === order.id).map((c) => c.id));
+    const orderChargeIds = new Set(charges.filter((c) => c.orderId === order.id || c.id === dispute.chargeId).map((c) => c.id));
 
     // charges also carry the processor's view of refunds (amountRefunded), which the settlements stage
     // reconciles against the refunds rows below. Nothing else is read for it.
     //
-    // refunds: refunds rows on the order. An incident is linked to a refund by an impact row naming it,
+    // refunds: refunds rows on the order, and those of the disputed charge on any other. An incident is linked to a refund by an impact row naming it,
     // or by a Jira link from the incident to a ticket about that refund. Its deploy comes from the
     // incident's "caused by" link. ticketKey: the first ticket about the refund.
     const incidentForRefund = (refundId: string): DemoIncident | null => {
@@ -119,7 +120,7 @@ export function observeWorld(world: DemoWorld, keys: WorldKeys): ObservedDispute
       return ref ? (incidentByRef.get(ref) ?? null) : null;
     };
     const refunds: ObservedRefund[] = world.refunds
-      .filter((r) => r.orderId === order.id)
+      .filter((r) => r.orderId === order.id || r.chargeId === dispute.chargeId)
       .sort((a, b) => (a.id < b.id ? -1 : 1))
       .map((r) => {
         const incident = incidentForRefund(r.id);
@@ -159,7 +160,7 @@ export function observeWorld(world: DemoWorld, keys: WorldKeys): ObservedDispute
       .map((t) => ({ key: keyOf(t.ref), ...urlOf('jsm', keyOf(t.ref)), orderId: t.orderId, createdAt: t.createdAt, messages: t.messages }))
       .sort(byTimeThenId((t) => t.createdAt, (t) => t.key));
 
-    // incidents: explicit when an impact row names a refund or charge on this order, or a linked ticket
+    // incidents: explicit when an impact row names a refund or charge on this order or the disputed charge, or a linked ticket
     // is about this order's refund. Otherwise listed with link 'none' only if its window contains the purchase.
     const refundIds = new Set(refunds.map((r) => r.id));
     const explicit = new Set<string>([
@@ -168,6 +169,11 @@ export function observeWorld(world: DemoWorld, keys: WorldKeys): ObservedDispute
     ]);
     const purchased = time(order.purchasedAt);
     const overlaps = (i: DemoIncident) => time(i.windowStart) <= purchased && (i.windowEnd === null || purchased <= time(i.windowEnd));
+    const namedCharges = (ref: string) => {
+      const chargeIds = world.impacts.flatMap((x) => (x.incidentRef === ref && x.chargeId && orderChargeIds.has(x.chargeId) ? [x.chargeId] : [])).sort();
+      const linked = world.impacts.flatMap((x) => (x.incidentRef === ref && x.refundId && refundIds.has(x.refundId) ? [x.refundId] : [])).sort();
+      return { ...(chargeIds.length ? { chargeIds } : {}), ...(linked.length ? { refundIds: linked } : {}) };
+    };
     const incidents: ObservedIncident[] = world.incidents
       .filter((i) => explicit.has(i.ref) || overlaps(i))
       .map((i) => ({
@@ -179,6 +185,7 @@ export function observeWorld(world: DemoWorld, keys: WorldKeys): ObservedDispute
         windowEnd: i.windowEnd,
         linkedDeploy: i.causedByDeployRef ? keyOf(i.causedByDeployRef) : null,
         link: explicit.has(i.ref) ? ('explicit' as const) : ('none' as const),
+        ...namedCharges(i.ref),
       }))
       .sort(byTimeThenId((i) => i.windowStart, (i) => i.key));
 

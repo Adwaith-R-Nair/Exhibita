@@ -7,12 +7,16 @@ import api, { route } from '@forge/api';
 import {
   DISPUTE_WORKFLOW_NAME,
   disputeWorkflowCreateBody,
+  draftIsOnlyOurs,
   hasSubmitValidator,
   planStatuses,
   STATUS_NAMES_TO_LOOK_UP,
   type ExistingStatus,
+  type SchemeMappings,
 } from '../core/setup/workflow';
-import { findProject, JiraError, SERVICE_PROJECT_TEMPLATES, type ProjectSummary } from './jira';
+import { RECORD_PROPERTY_KEY } from '../core/record';
+import { isTemporary, type FoundItem } from '../core/setup/ownership';
+import { bulkFetch, findProject, JiraError, SERVICE_PROJECT_TEMPLATES, type ProjectSummary } from './jira';
 
 // Both requesters share requestJira; asApp lacks only the external-auth helpers we never use.
 type Requester = Pick<ReturnType<typeof api.asApp>, 'requestJira'>;
@@ -91,22 +95,39 @@ export async function ensureWorkTypesInProject(project: ProjectSummary, typeIds:
 // Projects
 // ------------------------------------------------------------------------------------------------
 
-async function myAccountId(as: Requester): Promise<string> {
+export async function myAccountId(as: Requester): Promise<string> {
   return (await call<{ accountId: string }>(as, route`/rest/api/3/myself`, 'Reading the current user')).accountId;
 }
 
-async function createProject(key: string, name: string, description: string, typeKey: string, templates: readonly string[], as: Requester): Promise<ProjectSummary> {
+/** A project as Jira shows it. The description says which setup run made it, if one did. */
+export interface ProjectDetails extends ProjectSummary {
+  description?: string;
+}
+
+/** The project with this id or key, or null when there is none this account can see. */
+export const readProject = (idOrKey: string, as: Requester = api.asUser()): Promise<ProjectDetails | null> => findProject(idOrKey, as);
+
+export const SOFTWARE_PROJECT_TEMPLATES = ['com.pyxis.greenhopper.jira:gh-simplified-kanban-classic'] as const;
+
+const PROJECT_KINDS = {
+  /** A company-managed service project (verified: the finance template gives a real service desk). */
+  service: { typeKey: 'service_desk', templates: SERVICE_PROJECT_TEMPLATES },
+  /** A company-managed software project, for incidents and deploys. */
+  software: { typeKey: 'software', templates: SOFTWARE_PROJECT_TEMPLATES },
+} as const;
+
+/** Create a project and answer with the id Jira gave it, which is what proves later that setup made it. */
+export async function createProject(kind: keyof typeof PROJECT_KINDS, key: string, name: string, description: string, as: Requester = api.asUser()): Promise<string> {
+  const { typeKey, templates } = PROJECT_KINDS[kind];
   const lead = await myAccountId(as);
   let last: unknown = null;
   for (const template of templates) {
     try {
-      await call(as, route`/rest/api/3/project`, `Creating project ${key}`, {
+      const made = await call<{ id: number | string }>(as, route`/rest/api/3/project`, `Creating project ${key}`, {
         method: 'POST',
         body: { key, name, description, projectTypeKey: typeKey, projectTemplateKey: template, leadAccountId: lead, assigneeType: 'UNASSIGNED' },
       });
-      const project = await findProject(key, as);
-      if (!project) throw new Error(`Project ${key} was created but cannot be read back`);
-      return project;
+      return String(made.id);
     } catch (error) {
       last = error;
       if (!(error instanceof JiraError) || error.status !== 400 || !/template/i.test(error.body)) throw error;
@@ -115,33 +136,84 @@ async function createProject(key: string, name: string, description: string, typ
   throw last;
 }
 
-/** A company-managed service project (verified: the finance template gives a real service desk). */
-export async function ensureServiceProject(key: string, name: string, description: string, as: Requester = api.asUser()) {
-  const existing = await findProject(key, as);
-  if (existing) return { project: existing, created: false };
-  return { project: await createProject(key, name, description, 'service_desk', SERVICE_PROJECT_TEMPLATES, as), created: true };
-}
-
-export const SOFTWARE_PROJECT_TEMPLATES = ['com.pyxis.greenhopper.jira:gh-simplified-kanban-classic'] as const;
-
-/** A company-managed software project, for incidents and deploys. */
-export async function ensureSoftwareProject(key: string, name: string, description: string, as: Requester = api.asUser()) {
-  const existing = await findProject(key, as);
-  if (existing) return { project: existing, created: false };
-  return { project: await createProject(key, name, description, 'software', SOFTWARE_PROJECT_TEMPLATES, as), created: true };
+/**
+ * Delete a project, by id. The caller has proven that setup made it and found nothing else in it. Permanently,
+ * because a trashed project keeps its key and name for 60 days, so every remove and set-up cycle would drift to
+ * SUP2, SUP3 and so on (found live, 27 Nov); to the trash when the caller could not look at everything in it.
+ */
+export async function deleteProject(id: string, to: 'nothing' | 'trash', as: Requester = api.asUser()): Promise<void> {
+  await call(as, route`/rest/api/3/project/${id}?enableUndo=${String(to === 'trash')}`, 'Deleting a demo project', { method: 'DELETE' });
 }
 
 /**
- * Permanently delete a project setup created. Only ever called for demo projects that hold synthetic data
- * the wizard generated. Not the trash: a trashed project keeps its key and name for 60 days, so every
- * remove and set-up cycle would drift to SUP2, SUP3 and so on (found live, 27 Nov).
+ * Whether work items in a project can be hidden from people who can open the project: it has an issue security
+ * scheme. Setup never gives one, so someone added it. Jira leaves hidden work items out of a search without a word.
+ * Null when Jira would not say.
  */
-export async function deleteDemoProject(key: string, as: Requester = api.asUser()): Promise<boolean> {
-  const res = await as.requestJira(route`/rest/api/3/project/${key}?enableUndo=false`, { method: 'DELETE' });
-  if (res.status === 404) return false;
-  if (!res.ok) throw new JiraError(`Deleting demo project ${key}`, res.status, await res.text());
-  return true;
+export async function canHideItems(projectId: string, as: Requester = api.asUser()): Promise<boolean | null> {
+  try {
+    return !!(await call<{ id?: number | string } | null>(as, route`/rest/api/3/project/${projectId}/issuesecuritylevelscheme`, 'Reading the issue security scheme'))?.id;
+  } catch (e) {
+    if (e instanceof JiraError && e.status === 404) return false; // The project is there, so it has no scheme.
+    if (e instanceof JiraError && !isTemporary(e.status)) return null;
+    throw e;
+  }
 }
+
+/** Pages of 100 work items read before giving up on seeing a whole project. The demo fills two. */
+const LIST_PAGES = 20;
+
+const ITEM_FIELDS = ['summary', 'creator', 'labels', 'created'];
+
+/**
+ * The work items a search finds, with what tells whose they are. `complete` is false when there are more than were
+ * read. A search leaves out archived work items without a word (see readItems).
+ */
+export async function listItems(jql: string, as: Requester = api.asApp()): Promise<{ items: FoundItem[]; complete: boolean }> {
+  const items: FoundItem[] = [];
+  let nextPageToken: string | undefined;
+  for (let i = 0; i < LIST_PAGES; i++) {
+    const page = await call<{ issues: IssueWithOwner[]; nextPageToken?: string }>(as, route`/rest/api/3/search/jql`, 'Listing work items', {
+      method: 'POST',
+      body: { jql, fields: ITEM_FIELDS, properties: [RECORD_PROPERTY_KEY], maxResults: 100, ...(nextPageToken ? { nextPageToken } : {}) },
+    });
+    items.push(...page.issues.map(asFoundItem));
+    nextPageToken = page.nextPageToken;
+    if (!nextPageToken) return { items, complete: true };
+  }
+  return { items, complete: false };
+}
+
+/** Those of these work items that are there, archived ones too. One that was moved answers with its new key. */
+export const readItems = async (keys: readonly string[], as: Requester = api.asApp()): Promise<FoundItem[]> =>
+  (await bulkFetch<IssueWithOwner['fields']>(keys, ITEM_FIELDS, 'Reading work items', as, [RECORD_PROPERTY_KEY])).map(asFoundItem);
+
+/** One work item, or null when it is gone. */
+export async function readItem(key: string, as: Requester = api.asApp()): Promise<FoundItem | null> {
+  try {
+    return asFoundItem(await call<IssueWithOwner>(as, route`/rest/api/3/issue/${key}?fields=summary,creator,labels,created&properties=${RECORD_PROPERTY_KEY}`, `Reading ${key}`));
+  } catch (e) {
+    if (e instanceof JiraError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+interface IssueWithOwner {
+  id: string;
+  key: string;
+  fields?: { summary?: string; creator?: { accountId?: string } | null; labels?: string[]; created?: string };
+  properties?: Record<string, unknown>;
+}
+
+const asFoundItem = (i: IssueWithOwner): FoundItem => ({
+  id: i.id,
+  key: i.key,
+  summary: i.fields?.summary ?? '',
+  creatorId: i.fields?.creator?.accountId ?? null,
+  disputeId: (i.properties?.[RECORD_PROPERTY_KEY] as { dispute?: { externalId?: string } } | undefined)?.dispute?.externalId ?? null,
+  labels: i.fields?.labels ?? [],
+  createdAt: i.fields?.created ?? null,
+});
 
 // ------------------------------------------------------------------------------------------------
 // The dispute workflow
@@ -250,9 +322,15 @@ export async function startDisputeWorkflowMapping(project: ProjectSummary, typeI
   if (!newStatusId) throw new Error('The New status is missing; create the dispute workflow first');
   const oldStatuses = await statusIdsOfWorkflow(oldWorkflow, as).catch(() => [] as string[]);
 
-  await call(as, route`/rest/api/3/workflowscheme/${scheme.id}/createdraft`, 'Drafting the workflow scheme', { method: 'POST' }).catch((e: unknown) => {
-    // A draft may already exist from an earlier, interrupted run.
+  await call(as, route`/rest/api/3/workflowscheme/${scheme.id}/createdraft`, 'Drafting the workflow scheme', { method: 'POST' }).catch(async (e: unknown) => {
+    // 400 when there is a draft already: one an interrupted setup left, or one someone is still working on.
     if (!(e instanceof JiraError && e.status === 400)) throw e;
+    const draft = await call<SchemeMappings>(as, route`/rest/api/3/workflowscheme/${scheme.id}/draft`, 'Reading the workflow scheme draft').catch(() => {
+      throw e;
+    });
+    if (!draftIsOnlyOurs(scheme, draft, typeId)) {
+      throw new Error(`The workflow scheme "${scheme.name}" of ${project.key} has unpublished changes that setup did not make. Publish or discard that draft in Jira, then resume setup.`);
+    }
   });
   await call(as, route`/rest/api/3/workflowscheme/${scheme.id}/draft/issuetype/${typeId}`, 'Mapping the work type in the draft', {
     method: 'PUT',
@@ -266,12 +344,21 @@ export async function startDisputeWorkflowMapping(project: ProjectSummary, typeI
   return { taskId: task.self.split('/').pop() ?? '' };
 }
 
-/** Poll a publish task briefly. 'running' means call again later. */
-export async function publishTaskStatus(taskId: string, as: Requester = api.asUser()): Promise<'complete' | 'running'> {
+/**
+ * Poll a publish task briefly. 'running' means call again later. `failed` is final: the task has ended, or Jira
+ * has no record of it, so only a new publish can help. A temporary error is thrown, since the task may still run.
+ */
+export async function publishTaskStatus(taskId: string, as: Requester = api.asUser()): Promise<'complete' | 'running' | { failed: string }> {
   for (let i = 0; i < 5; i++) {
-    const t = await call<{ status: string; message?: string }>(as, route`/rest/api/3/task/${taskId}`, 'Checking the publish task');
+    let t: { status: string; message?: string };
+    try {
+      t = await call(as, route`/rest/api/3/task/${taskId}`, 'Checking the publish task');
+    } catch (e) {
+      if (e instanceof JiraError && !isTemporary(e.status)) return { failed: e.message };
+      throw e;
+    }
     if (t.status === 'COMPLETE') return 'complete';
-    if (['FAILED', 'CANCELLED', 'DEAD'].includes(t.status)) throw new Error(`Publishing the workflow scheme failed: ${t.message ?? t.status}`);
+    if (['FAILED', 'CANCELLED', 'DEAD'].includes(t.status)) return { failed: t.message ?? t.status };
     await sleep(1000);
   }
   return 'running';
@@ -328,12 +415,12 @@ export async function addComment(issueKey: string, text: string, visibility: Com
 /**
  * Record "cause causes effect", e.g. a deploy causes an incident. Jira's create call reads the other way
  * round from its field names: the inwardIssue is the one doing the outward verb ("causes"). Verified
- * live: the reverse shape made INC-1 read "causes DEP-1".
+ * live: the reverse shape made INC-1 read "causes DEP-1". By numeric id: a key can lead to another work item.
  */
-export async function linkCauses(linkType: string, causeKey: string, effectKey: string, as: Requester = api.asApp()): Promise<void> {
-  await call(as, route`/rest/api/3/issueLink`, `Linking ${causeKey} to ${effectKey}`, {
+export async function linkCauses(linkType: string, causeId: string, effectId: string, as: Requester = api.asApp()): Promise<void> {
+  await call(as, route`/rest/api/3/issueLink`, `Linking work item ${causeId} to ${effectId}`, {
     method: 'POST',
-    body: { type: { name: linkType }, inwardIssue: { key: causeKey }, outwardIssue: { key: effectKey } },
+    body: { type: { name: linkType }, inwardIssue: { id: causeId }, outwardIssue: { id: effectId } },
   });
 }
 

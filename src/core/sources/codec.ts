@@ -2,7 +2,7 @@
 // Pure so the round trip is unit-tested; src/lib/store.ts only runs the statements.
 
 import { minor } from '../types';
-import type { ChargeRow, CustomerRow, IncidentImpactRow, OrderRow, OutcomeRow, ProductRow, RefundRow } from './types';
+import type { ChargeRow, CustomerRow, IncidentImpactRow, OrderRow, OutcomeRow, ProductRow, RefundRow, TicketMessage } from './types';
 
 type SqlValue = string | number | null;
 type DbRow = Record<string, unknown>;
@@ -178,6 +178,34 @@ export const OUTCOMES: TableCodec<OutcomeRow> = {
 };
 
 /**
+ * Exhibita's own record of a support ticket it created: whose it is, what it is about, and who wrote each
+ * message and when. The work item carries a copy as an issue property, which anyone who can edit the ticket
+ * can rewrite, so only this one is read (D-31).
+ */
+export interface TicketRow {
+  /** The work item's numeric id, which survives a move to another project. */
+  issueId: string;
+  customerId: string;
+  orderId: string | null;
+  refundId: string | null;
+  /** First entry is the description (commentId null); the rest are comments, in order. */
+  messages: { commentId: string | null; author: TicketMessage['author']; at: string }[];
+}
+
+export const TICKETS: TableCodec<TicketRow> = {
+  table: 'support_tickets',
+  columns: ['issue_id', 'customer_id', 'order_id', 'refund_id', 'messages'],
+  toParams: (r) => [r.issueId, r.customerId, r.orderId, r.refundId, JSON.stringify(r.messages)],
+  fromDb: (d) => ({
+    issueId: req(d.issue_id, 'issue_id'),
+    customerId: req(d.customer_id, 'customer_id'),
+    orderId: str(d.order_id),
+    refundId: str(d.refund_id),
+    messages: JSON.parse(req(d.messages, 'messages')) as TicketRow['messages'],
+  }),
+};
+
+/**
  * One multi-row INSERT IGNORE for a batch, so re-running a seeding step after a partial failure
  * skips rows that already exist instead of failing.
  */
@@ -198,6 +226,8 @@ export function insertStatement<Row>(codec: TableCodec<Row>, rows: readonly Row[
 export interface DisputeLedgerRow {
   externalId: string;
   orderId: string | null;
+  /** The order its charge is for, when that is not the one it names. */
+  chargeOrderId: string | null;
   customerId: string | null;
   issueKey: string | null;
   receivedAt: string;
@@ -205,11 +235,12 @@ export interface DisputeLedgerRow {
 
 export const DISPUTES: TableCodec<DisputeLedgerRow> = {
   table: 'disputes',
-  columns: ['external_id', 'order_id', 'customer_id', 'issue_key', 'received_at'],
-  toParams: (r) => [r.externalId, r.orderId, r.customerId, r.issueKey, toSqlTime(r.receivedAt)],
+  columns: ['external_id', 'order_id', 'charge_order_id', 'customer_id', 'issue_key', 'received_at'],
+  toParams: (r) => [r.externalId, r.orderId, r.chargeOrderId, r.customerId, r.issueKey, toSqlTime(r.receivedAt)],
   fromDb: (d) => ({
     externalId: req(d.external_id, 'external_id'),
     orderId: str(d.order_id),
+    chargeOrderId: str(d.charge_order_id),
     customerId: str(d.customer_id),
     issueKey: str(d.issue_key),
     receivedAt: req(fromSqlTime(d.received_at), 'received_at'),

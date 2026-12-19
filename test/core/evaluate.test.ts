@@ -88,6 +88,12 @@ describe('item not received (Visa 13.1)', () => {
     expect(r.why).toMatch(/Signed proof of delivery/);
   });
 
+  it('requires a signature at exactly the threshold, and not a cent below', () => {
+    const at = (dollars: number) => evaluateDispute(dispute('visa-13.1', dollars), [ev('delivery', 'delivered', 'ORD-5'), ev('refund', 'none', 'ORD-5')]);
+    expect(at(150).checks.find((c) => c.id === 'signed-pod')?.required).toBe(true);
+    expect(at(149.99).checks.find((c) => c.id === 'signed-pod')?.required).toBe(false);
+  });
+
   it('does not require a signature below the threshold', () => {
     const r = evaluateDispute(dispute('visa-13.1', 149.99), [
       ev('delivery', 'delivered', 'ORD-3'),

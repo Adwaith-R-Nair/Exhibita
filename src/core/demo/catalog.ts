@@ -84,13 +84,13 @@ export const MESSAGES = {
     'requested-refund',
   ),
   // Customers whose refunds were marked as sent but never reached their card.
-  chaseSent: msg('Your email said my refund was sent, but the money is not on my card yet.'),
+  chaseSent: msg('Your email said my refund was sent, but the money is not on my card yet.', 'refund-not-received'),
   chaseWhere: msg('I was told my refund was sent. Can you check where it is?'),
-  chasePlease: msg('Refund please, you said it was sent two weeks ago and nothing has reached my card.', 'requested-refund'),
-  chaseAccount: msg('Hello, checking on the refund you sent for my order. It has not reached my account.'),
+  chasePlease: msg('Refund please, you said it was sent two weeks ago and nothing has reached my card.', 'refund-not-received', 'requested-refund'),
+  chaseAccount: msg('Hello, checking on the refund you sent for my order. It has not reached my account.', 'refund-not-received'),
   chaseArrived: msg("My refund still hasn't arrived and it has been three weeks.", 'refund-not-received'),
   watcherBank: msg('Still no sign of my refund. I will dispute the charge with my bank if this drags on.', 'mentioned-bank', 'refund-not-received'),
-  watcherChargeback: msg('Three weeks and no refund. Next step is a chargeback.', 'mentioned-bank'),
+  watcherChargeback: msg('Three weeks and no refund. Next step is a chargeback.', 'mentioned-bank', 'refund-not-received'),
   // Other disputes.
   arrivedThanks: msg('Package arrived today, thank you.', 'acknowledged-receipt'),
   arrivedFine: msg("It wasn't easy to open, but it arrived fine. Not broken, just smaller than I expected.", 'acknowledged-receipt'),

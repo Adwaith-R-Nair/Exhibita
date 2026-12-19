@@ -105,11 +105,38 @@ describe('normalizeDisputeEvent', () => {
       ['amex', 'amex'],
       ['american_express', 'amex'],
       ['discover', 'discover'],
-      ['unionpay', 'unknown'],
+      ['unionpay', 'unionpay'],
+      ['Cartes Bancaires', 'cartes_bancaires'],
+      ['constructor', 'constructor'],
+      ['unknown', 'unknown'],
+      ['  ', 'unknown'],
       [42, 'unknown'],
     ])('maps brand %s to %s', (brand, network) => {
       const r = normalizeDisputeEvent(event({}, { payment_method_details: { card: { brand } } }));
       expect(r.ok && r.dispute.network).toBe(network);
+    });
+
+    it.each([
+      ['duplicate', 'visa', '12.6.1', 'visa-12.6.1'],
+      ['duplicate', 'visa', 'Visa 12.6.1', 'visa-12.6.1'],
+      ['duplicate', 'visa', '12.6', 'visa-12.6.1'],
+      ['duplicate', 'visa', null, 'visa-12.6.1'],
+      ['duplicate', 'visa', '12.6.2', 'unknown'],
+      ['duplicate', 'visa', '12', 'unknown'],
+      ['product_unacceptable', 'visa', '13.5', 'unknown'],
+      ['fraudulent', 'visa', '10.5', 'unknown'],
+      ['credit_not_processed', 'visa', '13.7', 'unknown'],
+      ['duplicate', undefined, '12.6.2', 'unknown'],
+      // Another network keeps its plain reason; it is never judged by the checklist.
+      ['duplicate', 'mastercard', '4834', 'visa-12.6.1'],
+    ])('%s on %s with code %s is %s', (reason, brand, network_reason_code, expected) => {
+      const r = normalizeDisputeEvent(event({}, { reason, payment_method_details: { card: { brand, network_reason_code } } }));
+      expect(r.ok && r.dispute).toMatchObject({ reasonCode: expected, networkReasonCode: network_reason_code });
+    });
+
+    it('is not fooled by a reason named like a built-in property', () => {
+      const r = normalizeDisputeEvent(event({}, { reason: 'constructor' }));
+      expect(r.ok && r.dispute.reasonCode).toBe('unknown');
     });
 
     it('falls back to a top-level network field', () => {

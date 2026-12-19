@@ -2,61 +2,68 @@
 // app's dispute ledger, read as the asking user, so Jira itself leaves out disputes they cannot see; the
 // verdict for each comes from Exhibita's stored record (D-11).
 
-import api, { route } from '@forge/api';
-import type { QueueItem } from '../core/queue';
-import { evaluateIssue } from './evaluate-issue';
-import { JiraError } from './jira';
+import api from '@forge/api';
+import { NOT_SAVED, type QueueItem } from '../core/queue';
+import { mapPool } from '../core/pool';
+import { readyNow, standingOf, whatStopsIt, whatToShow } from '../core/shown';
+import { describeReason } from '../core/rubric/reasons';
+import { getConfig } from './config';
+import { evaluateRecord } from './evaluate-issue';
+import { bulkFetch } from './jira';
+import { myAccountId } from './jira-setup';
+import { readStoredRecords } from './records';
 import { allLedgerIssues } from './store';
 
-/**
- * Open disputes from Exhibita's own ledger, read live as the user. Not a label search: anyone who can edit
- * a work item can remove a label, and a dispute must never drop out of the queue that way (review round 2).
- */
-export async function loadOpenQueue(max = 200): Promise<QueueItem[]> {
-  const ledger = await allLedgerIssues();
-  const found: { id: string; key: string; due: string | null }[] = [];
-  for (let i = 0; i < ledger.length && found.length < max; i += 100) {
-    const res = await api.asUser().requestJira(route`/rest/api/3/issue/bulkfetch`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ issueIdsOrKeys: ledger.slice(i, i + 100).map((l) => l.issueKey), fields: ['duedate', 'status'] }),
-    });
-    const text = await res.text();
-    if (!res.ok) throw new JiraError('Reading the dispute queue', res.status, text);
-    // Work items the user cannot see, or that were deleted, are simply not returned.
-    const body = JSON.parse(text) as { issues?: { id: string; key: string; fields: { duedate?: string | null; status?: { statusCategory?: { key: string } } } }[] };
-    for (const issue of body.issues ?? []) {
-      if (issue.fields.status?.statusCategory?.key === 'done') continue;
-      found.push({ id: issue.id, key: issue.key, due: issue.fields.duedate ?? null });
-    }
-  }
-  found.splice(max);
+/** Disputes judged at once. */
+const RECORD_READS = 40;
 
-  const items: QueueItem[] = [];
-  for (let i = 0; i < found.length; i += 10) {
-    const batch = await Promise.all(
-      found.slice(i, i + 10).map(async (f): Promise<QueueItem | null> => {
-        const e = await evaluateIssue(f.key, f.id);
-        if (!e.record) return null;
-        return {
-          issueKey: f.key,
-          // The processor's exact respond-by time; Jira's due date keeps only the day, which can read up to a day late.
-          dueDate: e.record.dispute.respondBy ?? f.due,
-          amount: e.record.dispute.amount,
-          currency: e.record.dispute.currency,
-          recommendation: e.verdict.recommendation,
-          coverage: e.evaluation.coverage.label,
-          // Unsupported networks have no Visa reason label; say why instead of leaving it blank.
-          reasonLabel:
-            e.evaluation.reasonLabel ??
-            (e.record.dispute.network && !['visa', 'unknown'].includes(e.record.dispute.network)
-              ? `${e.record.dispute.network.charAt(0).toUpperCase()}${e.record.dispute.network.slice(1)} dispute (not supported yet)`
-              : e.record.dispute.processorReason),
-          canSubmit: e.verdict.canSubmit,
-        };
-      }),
-    );
-    items.push(...batch.filter((b): b is QueueItem => b !== null));
-  }
-  return items;
+/**
+ * Every open dispute from Exhibita's own ledger, read live as the user. Not a label search: anyone who can edit
+ * a work item can remove a label, and a dispute must never drop out of the queue that way (review round 2).
+ * None is left out: the ledger is in no useful order, so stopping early could hide the most urgent dispute
+ * and make every count wrong (F-14). One whose record was not saved is listed with what Jira knows of it. Callers
+ * limit what they show only after ranking.
+ */
+export async function loadOpenQueue(): Promise<QueueItem[]> {
+  const [ledger, config] = await Promise.all([allLedgerIssues(), getConfig()]);
+  // Work items the user cannot see, or that were deleted, are simply not returned. One Jira could not return just now is an error.
+  type Fields = { duedate?: string | null; creator?: { accountId?: string } | null; status?: { name?: string; statusCategory?: { key: string } } };
+  const read = await bulkFetch<Fields>(ledger.map((l) => l.issueKey), ['duedate', 'status', 'creator'], 'Reading the dispute queue', api.asUser());
+  // Two rows can lead to one work item: the row of a deleted one stays, and its key can be another's now. It counts once.
+  const found = [...new Map(read.map((issue) => [issue.id, issue])).values()]
+    .filter((issue) => issue.fields.status?.statusCategory?.key !== 'done')
+    .map((issue) => ({ id: issue.id, key: issue.key, due: issue.fields.duedate ?? null, status: issue.fields.status?.name ?? '', creatorId: issue.fields.creator?.accountId ?? null }));
+
+  const records = await readStoredRecords(found.map((f) => f.id));
+  // The key of a deleted dispute can lead to somebody's own work item (D-52). One the app made, which nobody can edit, is
+  // a dispute's all the same when it has no record: that could not be saved. Which dispute's makes no difference here.
+  const appAccountId = found.some((f) => !records.get(f.id)) ? await myAccountId(api.asApp()) : null;
+  const items = await mapPool(found, RECORD_READS, async (f): Promise<QueueItem | null> => {
+    const record = records.get(f.id);
+    // Already sent to the network: the answer now comes from the network, so it is not ready to submit again (F-17).
+    const standing = standingOf(f.status, false);
+    if (!record) {
+      if (f.creatorId !== appAccountId) return null;
+      return { issueKey: f.key, dueDate: f.due, amount: null, currency: null, recommendation: null, coverage: null, notice: NOT_SAVED, reasonLabel: null, canSubmit: false, submitted: standing === 'submitted', stoppedBy: null };
+    }
+    const { dispute } = record;
+    const judged = await evaluateRecord(record, config);
+    const { answer, notice } = whatToShow(judged);
+    return {
+      issueKey: f.key,
+      // The processor's exact respond-by time; Jira's due date keeps only the day, which can read up to a day late.
+      dueDate: dispute.respondBy ?? f.due,
+      amount: dispute.amount,
+      currency: dispute.currency,
+      recommendation: answer?.verdict.recommendation ?? null,
+      coverage: answer?.evaluation.coverage.label ?? null,
+      notice,
+      // With no checklist for it, the reason and why, in the panel's words, never the processor's bare code.
+      reasonLabel: (judged.evaluation.supported && judged.evaluation.reasonLabel) || describeReason(dispute),
+      canSubmit: readyNow(judged.verdict, standing),
+      submitted: standing === 'submitted',
+      stoppedBy: answer && whatStopsIt({ dispute, ...answer }),
+    };
+  });
+  return items.filter((i): i is QueueItem => i !== null);
 }

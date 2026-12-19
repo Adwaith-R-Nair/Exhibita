@@ -55,3 +55,22 @@ describe('finalVerdict while evidence is still being collected', () => {
     expect(partial.incomplete).toBe(true);
   });
 });
+
+describe('finalVerdict on evidence collected under earlier rules', () => {
+  const judge = (evidence: EvidenceItem[], options: { collectionComplete?: boolean; currentRules?: boolean }) => {
+    const evaluation = evaluateDispute(dispute, evidence);
+    return finalVerdict(evaluation, challengeDispute(dispute, evidence, evaluation), options);
+  };
+  const fight = [ev('POD', 'delivery', 'delivered'), ev('REF', 'refund', 'none')];
+
+  it('takes away only the submission (EV-9, UPG-2)', () => {
+    const now = judge(fight, { currentRules: true });
+    expect(now).toMatchObject({ recommendation: 'fight', canSubmit: true, outdated: false });
+    expect(judge(fight, { currentRules: false })).toEqual({ ...now, canSubmit: false, outdated: true });
+  });
+
+  it('is not given as the reason when something else already blocks', () => {
+    expect(judge([ev('REF', 'refund', 'none')], { currentRules: false }).outdated).toBe(false);
+    expect(judge(fight, { currentRules: false, collectionComplete: false })).toMatchObject({ incomplete: true, outdated: false });
+  });
+});

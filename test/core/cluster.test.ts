@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blastRadius, clusterDisputes, type AffectedOrder, type DisputeCase } from '../../src/core/cluster/cluster';
+import { blastRadius, causingIncident, clusterDisputes, sharedUnread, type AffectedOrder, type DisputeCase } from '../../src/core/cluster/cluster';
 import { minor, type EvidenceItem } from '../../src/core/types';
 
 let seq = 0;
@@ -34,6 +34,23 @@ const processor = (incident: string, state: string): EvidenceItem => ({
   ...refundDroppedBy(incident),
   type: 'processor-refund',
   state,
+});
+
+describe('an incident whose work item was moved or is gone (LIFE-1)', () => {
+  const at = (state: string, key: string, recordedIncident?: string): EvidenceItem => ({ ...incidentEvidence(key, state), ...(recordedIncident ? { meta: { recordedIncident } } : {}) });
+
+  it('stays one cluster under the key the tables hold, and is shown by the key it has now', () => {
+    const before = kase('DSP-1', 'c1', 1000, [refundDroppedBy('INC-231'), at('caused-dropped-refund', 'INC-231')]);
+    const after = kase('DSP-2', 'c2', 1000, [refundDroppedBy('INC-231'), at('caused-dropped-refund', 'OPS-7', 'INC-231')]);
+    expect(clusterDisputes([before, after]).map((c) => [c.incidentKey, c.disputes.length])).toEqual([['INC-231', 2]]);
+    expect(causingIncident(after.evidence)).toBe('OPS-7');
+    expect(causingIncident([refundDroppedBy('INC-231'), at('unrelated', 'OPS-7', 'INC-231')])).toBe('OPS-7');
+  });
+
+  it('is named as the cause of nothing once it cannot be read', () => {
+    expect(causingIncident([refundDroppedBy('INC-231'), at('linked-effect-unknown', 'INC-231')])).toBeNull();
+    expect(causingIncident([refundDroppedBy('INC-231'), refundDroppedBy('INC-9'), at('linked-effect-unknown', 'INC-231')])).toBe('INC-9');
+  });
 });
 
 describe('clusterDisputes', () => {
@@ -156,8 +173,53 @@ describe('blastRadius', () => {
     ]);
   });
 
+  it('counts an order whose dispute was won as disputed, and lists its refund as still owed', () => {
+    const options = { disputeFee: minor(1500), analystMinutesPerDispute: 45, disputedOrders: new Set(['O1', 'O2', 'O3']) };
+    const r = blastRadius(cluster, affected, { ...options, unsettledOrders: new Set(['O2', 'O3']) });
+    expect(r.notYetDisputed.map((o) => o.orderId)).toEqual(['O4', 'O5']);
+    expect(r.owedAfterWin.map((o) => o.orderId)).toEqual(['O1']);
+    expect(blastRadius(cluster, affected, options).owedAfterWin).toEqual([]);
+  });
+
+  it('counts a customer whose refund may have been paid, but never its amount as owed', () => {
+    const r = blastRadius(cluster, [{ ...affected[2]!, unclear: true }, affected[3]!], { disputeFee: minor(1500), analystMinutesPerDispute: 45 });
+    expect(r.customersNotYetDisputed).toBe(2);
+    expect(r.proactiveRefundTotals).toEqual([{ currency: 'USD', amount: 2900 }]);
+  });
+
   it('never reports a prediction of future disputes', () => {
     const r = blastRadius(cluster, affected, { disputeFee: minor(1500), analystMinutesPerDispute: 45 });
     expect(JSON.stringify(r)).not.toMatch(/predict|likely|probab|percent/i);
+  });
+});
+
+describe('a refund that was only partly paid (F-03)', () => {
+  it('still counts as harm from its incident', () => {
+    const [c] = clusterDisputes([kase('DSP-1', 'a', 100, [processor('INC-1', 'partially-settled')]), kase('DSP-2', 'b', 100, [processor('INC-1', 'not-settled')])]);
+    expect(c!.disputes.map((d) => d.issueKey)).toEqual(['DSP-1', 'DSP-2']);
+  });
+});
+
+describe('an incident with refunds still to settle', () => {
+  it('stays listed with one dispute or none, after the real clusters', () => {
+    const cases = [kase('DSP-1', 'a', 100, [refundDroppedBy('INC-1')]), kase('DSP-2', 'b', 50, [refundDroppedBy('INC-2')]), kase('DSP-3', 'c', 50, [refundDroppedBy('INC-2')]), kase('DSP-4', 'd', 900, [refundDroppedBy('INC-4')])];
+    const clusters = clusterDisputes(cases, { keep: new Set(['INC-1', 'INC-9']) });
+    expect(clusters.map((c) => [c.incidentKey, c.disputes.length])).toEqual([['INC-2', 2], ['INC-1', 1], ['INC-9', 0]]);
+  });
+});
+
+describe('sharedUnread: an incident on record for several disputes that no card shows (GATE-1)', () => {
+  const unread = (key: string, recordedIncident?: string): EvidenceItem => ({ ...incidentEvidence(key, 'linked-effect-unknown'), ...(recordedIncident ? { meta: { recordedIncident } } : {}) });
+  const cases = [
+    kase('DSP-1', 'a', 100, [refundDroppedBy('INC-1'), unread('INC-2')]),
+    kase('DSP-2', 'b', 100, [refundDroppedBy('INC-1')]),
+    kase('DSP-3', 'c', 100, [unread('OPS-9', 'INC-2'), repairedRefund('INC-1')]),
+    kase('DSP-4', 'd', 100, [incidentEvidence('INC-2', 'unrelated')]),
+  ];
+  it('gives those disputes, matched by the recorded key, and leaves out what has a card, what is repaired and what is not linked', () => {
+    expect(sharedUnread(cases, 'DSP-1', new Set())).toEqual(['DSP-2', 'DSP-3']);
+    expect(sharedUnread(cases, 'DSP-1', new Set(['INC-1']))).toEqual(['DSP-3']);
+    expect(sharedUnread(cases, 'DSP-4', new Set())).toEqual([]);
+    expect(sharedUnread(cases, 'DSP-9', new Set())).toEqual([]);
   });
 });

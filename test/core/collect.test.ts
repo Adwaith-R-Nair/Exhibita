@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { challengeDispute } from '../../src/core/challenge/challenge';
 import { collectEvidence } from '../../src/core/collect';
+import { evaluateDispute } from '../../src/core/rubric/evaluate';
 import type {
   ChargeRow,
   CollectInput,
@@ -207,6 +209,11 @@ describe('refunds', () => {
     expect(state({ status: 'completed', completedAt: '2026-11-21T00:00:00.000Z' }).state).toBe('completed-after-dispute');
   });
 
+  it('calls a refund completed at the very moment the dispute arrived completed before it, and one a millisecond later after', () => {
+    expect(state({ status: 'completed', completedAt: RECEIVED }).state).toBe('completed-before-dispute');
+    expect(state({ status: 'completed', completedAt: '2026-11-20T00:00:00.001Z' }).state).toBe('completed-after-dispute');
+  });
+
   it('maps declined and still-requested refunds', () => {
     expect(state({ status: 'declined', approvedAt: null, declineReason: 'Outside the 30-day window' }).state).toBe('declined-per-policy');
     expect(state({ status: 'requested', approvedAt: null }).state).toBe('requested');
@@ -281,9 +288,21 @@ describe('order pairs (charged twice)', () => {
     expect(e).toMatchObject({ state: 'duplicate', source: { kind: 'sql', key: 'charges/ch_demo_0002' } });
   });
 
-  it('knows a refunded duplicate', () => {
-    const [e] = pairs([charge(), charge({ id: 'ch_demo_0002', refundedAt: '2026-10-03T00:00:00.000Z' })]);
+  it('knows a refunded duplicate by the amount the processor refunded, dated by the processor', () => {
+    const [e] = pairs([charge(), charge({ id: 'ch_demo_0002', refundedAt: '2026-10-03T00:00:00.000Z', amountRefunded: minor(8900) })]);
     expect(e).toMatchObject({ state: 'duplicate-refunded', at: '2026-10-03T00:00:00.000Z' });
+  });
+
+  it('calls two orders for the same amount exactly 10 minutes apart a possible duplicate, and 10 minutes 1 ms apart distinct', () => {
+    const twin = (ms: number) => pairs([charge(), charge({ id: 'ch_demo_0002', orderId: 'ORD-10002', chargedAt: new Date(Date.parse(PURCHASED) + ms).toISOString() })])[0]!;
+    expect(twin(10 * 60_000).state).toBe('possible-duplicate');
+    expect(twin(10 * 60_000 + 1).state).toBe('distinct');
+  });
+
+  it('sends a part refund, or a refund date with no amount, to a person: neither shows the money went back', () => {
+    expect(pairs([charge(), charge({ id: 'ch_demo_0002', amountRefunded: minor(100) })])[0]!.state).toBe('duplicate-refund-unclear');
+    expect(pairs([charge(), charge({ id: 'ch_demo_0002', refundedAt: '2026-10-03T00:00:00.000Z' })])[0]!.state).toBe('duplicate-refund-unclear');
+    expect(pairs([charge(), charge({ id: 'ch_demo_0002', amountRefunded: minor(8900) })])[0]).toMatchObject({ state: 'duplicate-refunded', at: RECEIVED });
   });
 
   it('calls a look-alike charge on another order distinct', () => {
@@ -340,6 +359,55 @@ describe('incidents', () => {
     const repaired = run([paid], [charge({ amountRefunded: minor(8900) })]);
     expect(repaired.state).toBe('dropped-refund-repaired');
     expect(repaired.meta?.linkedDeploy).toBeUndefined();
+  });
+
+  it('a linked incident that cannot be read is for a person under every reason, and never the cause (LIFE-1)', () => {
+    const gone = incident({ title: '', effect: 'unknown', linkedDeploy: 'DEP-2', chargeIds: ['ch_demo_0001'] });
+    for (const reason of ['visa-10.4', 'visa-12.6.1', 'visa-13.1', 'visa-13.3', 'visa-13.6', 'visa-13.7']) {
+      const evidence = collectEvidence(input(reason, { incidents: [gone] }));
+      const [e, ...rest] = ofType(evidence, 'incident');
+      expect(rest).toEqual([]);
+      expect(e).toMatchObject({ state: 'linked-effect-unknown', source: { key: 'INC-1' } });
+      expect(e!.meta).toEqual({});
+      const d = dispute(reason);
+      const { findings, recommendation } = challengeDispute(d, evidence, evaluateDispute(d, evidence));
+      expect(findings.find((f) => f.evidence.includes(e!)), reason).toMatchObject({ severity: 'weakens', title: 'A linked incident can no longer be read' });
+      expect(recommendation, reason).not.toBe('fight');
+    }
+    // On another charge of the order it says no more about this one than an incident that can be read.
+    expect(incidents('visa-13.1', [{ ...gone, chargeIds: ['ch_other'] }])[0]!.state).toBe('linked-to-another-charge');
+  });
+
+  it('a support project nobody can search is for a person under every reason, and is never "no complaint" (GONE-A1)', () => {
+    for (const reason of ['visa-10.4', 'visa-12.6.1', 'visa-13.1', 'visa-13.2', 'visa-13.3', 'visa-13.6', 'visa-13.7']) {
+      const evidence = collectEvidence(input(reason, { tickets: [], closedProjects: { tickets: 'SUP' } }));
+      const said = ofType(evidence, 'customer-message');
+      expect(said.map((e) => e.state), reason).toEqual(['not-searched']);
+      expect(said[0]!.note).toContain('SUP');
+      const d = dispute(reason);
+      const { findings, recommendation } = challengeDispute(d, evidence, evaluateDispute(d, evidence));
+      expect(findings.find((f) => f.evidence.includes(said[0]!)), reason).toMatchObject({ severity: 'weakens', title: 'Support tickets could not be searched' });
+      expect(recommendation, reason).not.toBe('fight');
+    }
+  });
+
+  it('with the incidents project gone, only what is known is said: none is linked, and others could not be looked for (GONE-A1)', () => {
+    const [none] = ofType(collectEvidence(input('visa-12.6.1', { incidents: [], closedProjects: { incidents: 'INC' } })), 'incident');
+    expect(none).toMatchObject({ state: 'none', note: expect.stringMatching(/^No incident is linked to this order or charge\. .*INC/) });
+    expect(none!.note).not.toContain('none overlapped');
+  });
+
+  it('an incident that was moved is found by the key the records hold, and named by the one it has now (LIFE-1)', () => {
+    const refunds = [refund({ linkedIncident: 'INC-1', linkedDeploy: 'DEP-2' })];
+    const judge = (over: Partial<ObservedIncident>) => {
+      const d = dispute('visa-13.3');
+      const evidence = collectEvidence(input('visa-13.3', { refunds, incidents: [incident({ effect: 'dropped-refunds', ...over })] }));
+      return { e: ofType(evidence, 'incident')[0]!, findings: challengeDispute(d, evidence, evaluateDispute(d, evidence)).findings.map((f) => f.detail) };
+    };
+    const stayed = judge({});
+    const moved = judge({ key: 'OPS-7', recordedKey: 'INC-1' });
+    expect(moved.e).toMatchObject({ state: stayed.e.state, source: { key: 'OPS-7' }, meta: { ...stayed.e.meta, recordedIncident: 'INC-1' } });
+    expect(moved.findings).toEqual(stayed.findings.map((f) => f.replaceAll('INC-1', 'OPS-7')));
   });
 
   it('never makes an overlapping incident a cause (invariant 7)', () => {
@@ -419,6 +487,13 @@ describe('payment checks and Compelling Evidence 3.0', () => {
   it('measures age from when the dispute was received, not the purchase', () => {
     // 125 days before the dispute is 75 days before this purchase.
     expect(ce([prior(125), prior(130)]).state).toBe('ce30-eligible');
+  });
+
+  it('counts an order exactly 120 and exactly 365 days before the dispute, and not a moment either side', () => {
+    const at = (days: number, ms = 0) => prior(days, { purchasedAt: new Date(Date.parse(RECEIVED) - days * 86_400_000 + ms).toISOString() });
+    expect(ce([at(120), at(365)]).state).toBe('ce30-eligible');
+    expect(ce([at(120, 1), at(200)]).state).toBe('ce30-candidate'); // 1 ms too recent
+    expect(ce([at(365, -1), at(200)]).state).toBe('ce30-candidate'); // 1 ms too old
   });
 
   it('only applies to Visa or unknown networks', () => {
@@ -523,6 +598,23 @@ describe('customer messages', () => {
       const items = collectEvidence(input('visa-13.3', { tickets: [ticket('SUP-3', say(text))] }));
       expect(ofType(items, 'customer-message').map((e) => e.state)).not.toContain('no-complaint');
     }
+  });
+
+  it('lists text nobody can attribute only where it would speak against us, and sends it to a person (D-31)', () => {
+    const found = (reason: string, text: string | null, author: 'customer' | 'agent' | 'unconfirmed' = 'unconfirmed') => {
+      const i = input(reason as never, { tickets: [ticket('SUP-7', [{ author, at: '2026-10-05T09:00:00.000Z', text }])] });
+      const evidence = collectEvidence(i);
+      const { findings } = challengeDispute(i.dispute, evidence, evaluateDispute(i.dispute, evidence));
+      return {
+        items: evidence.filter((e) => e.type === 'customer-message' || e.type === 'unattributed-message').map((e) => `${e.type} ${e.state} ${e.kind}`),
+        rules: findings.filter((f) => f.severity === 'weakens').map((f) => f.rule).filter((r) => r.startsWith('message-')),
+      };
+    };
+    expect(found('visa-13.1', 'It never arrived.')).toEqual({ items: ['unattributed-message denied-receipt inference'], rules: ['message-unconfirmed'] });
+    expect(found('visa-13.1', 'Got it, thanks!')).toEqual({ items: [], rules: [] });
+    expect(found('visa-10.4', 'It never arrived.')).toEqual({ items: [], rules: [] });
+    expect(found('visa-13.1', null, 'customer')).toEqual({ items: ['customer-message no-longer-readable fact'], rules: ['message-unreadable'] });
+    expect(found('visa-13.1', null, 'agent')).toEqual({ items: [], rules: [] });
   });
 
   it('treats a ticket whose order is unknown as possibly about this order', () => {

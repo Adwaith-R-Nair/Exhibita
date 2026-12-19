@@ -1,12 +1,11 @@
 // Reason-code rubrics as data. Rule text is shown verbatim in the UI as "why is this required?",
 // so it is written in plain English for an analyst, not a network rulebook.
 //
-// These are Visa rules (review B9). The Mastercard aliases only let a code be recognised; a dispute on a
-// Mastercard, American Express or Discover card is shown as not supported yet rather than judged by Visa
-// rules (see evaluate.ts). Response windows and thresholds vary by processor agreement, so they are
+// These are Visa rules (review B9). The Mastercard aliases only let a code be recognised; a dispute on any
+// other network's card is shown as not supported yet rather than judged by Visa rules (see evaluate.ts). Response windows and thresholds vary by processor agreement, so they are
 // configuration, not rubric data.
 
-import type { Reason, ReasonKey, Requirement } from '../types';
+import type { Dispute, Reason, ReasonKey, Requirement } from '../types';
 
 /** A refund is owed or already promised and still outstanding: the customer is right. */
 const REFUND_OWED = ['approved-not-completed'] as const;
@@ -54,7 +53,7 @@ export const REASONS: Record<ReasonKey, Reason> = {
         id: 'customer-ack',
         label: 'Customer acknowledged receipt',
         accepts: [{ type: 'customer-message', states: ['acknowledged-receipt'] }],
-        opposes: [{ type: 'customer-message', states: ['denied-receipt'] }],
+        opposes: [{ type: 'customer-message', states: ['denied-receipt', 'received-incomplete'] }],
         required: false,
         rule: 'A message from the customer confirming they received the order is strong supporting evidence.',
       },
@@ -111,7 +110,7 @@ export const REASONS: Record<ReasonKey, Reason> = {
       {
         id: 'no-incident',
         label: 'No linked incident caused duplicate charges',
-        accepts: [{ type: 'incident', states: ['none', 'unrelated', 'dropped-refund-repaired'] }],
+        accepts: [{ type: 'incident', states: ['none', 'unrelated', 'dropped-refund-repaired', 'duplicate-charge-repaired'] }],
         concedes: [{ type: 'incident', states: ['caused-duplicate-charge'] }],
         required: true,
         rule: 'If an incident or deploy is linked to duplicate charges for this customer, the customer is right and the dispute should be accepted.',
@@ -165,7 +164,7 @@ export const REASONS: Record<ReasonKey, Reason> = {
         label: 'Customer had not cancelled before the charge',
         accepts: [{ type: 'cancellation', states: ['none-before-charge'] }],
         concedes: [{ type: 'cancellation', states: ['cancelled-before-charge'] }],
-        opposes: [{ type: 'customer-message', states: ['cancelled'] }],
+        opposes: [{ type: 'customer-message', states: ['cancelled', 'tried-to-cancel'] }],
         required: true,
         rule: 'A recurring charge after the customer cancelled cannot be defended.',
       },
@@ -194,6 +193,58 @@ export const REASONS: Record<ReasonKey, Reason> = {
     creditDefense: true,
   },
 };
+
+const NETWORK_NAMES = new Map([['visa', 'Visa'], ['mastercard', 'Mastercard'], ['amex', 'American Express'], ['discover', 'Discover'], ['jcb', 'JCB'], ['unionpay', 'UnionPay'], ['diners', 'Diners Club']]);
+
+/** The card network's name, or null when the processor did not say. A brand not listed is named as it came. */
+export function networkName(network: Dispute['network'] | null | undefined): string | null {
+  if (!network || network === 'unknown') return null;
+  return NETWORK_NAMES.get(network) ?? network.split('_').filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ');
+}
+
+const bareCode = (code: string): string => code.trim().replace(/^visa[\s_-]*/i, '');
+
+/** A network code as Visa's ("12.6.2" or "Visa 12.6.2" is "Visa 12.6.2"), or null when there is none. */
+export const visaCode = (code: string | null | undefined): string | null => (code && bareCode(code) ? `Visa ${bareCode(code)}` : null);
+
+/**
+ * Whether a checklist answers the network's own reason code. One processor reason covers several codes, so a
+ * different code means a different claim ("paid by other means", 12.6.2, is not "charged twice", 12.6.1). A
+ * parent such as 12.6 is the same claim told less exactly; a bare category such as 12 is not a claim at all.
+ */
+function answersCode(reason: Reason, networkReasonCode: string): boolean {
+  const given = bareCode(networkReasonCode).split('.');
+  const covered = bareCode(reason.code).split('.');
+  return given.length >= 2 && given.every((part, i) => part === covered[i]);
+}
+
+/**
+ * The checklist that answers this dispute, or null. Asked wherever a checklist is chosen, so a dispute filed
+ * before codes were compared follows the same rule as a new one. Another network's code is never compared: its
+ * reason is only recognised, and no checklist judges it.
+ */
+export function checklistFor(dispute: Pick<Dispute, 'reasonCode' | 'network' | 'networkReasonCode'>): Reason | null {
+  const reason = findReason(dispute.reasonCode);
+  const network = dispute.network ?? 'unknown';
+  if (!reason || !dispute.networkReasonCode || (network !== 'visa' && network !== 'unknown')) return reason;
+  return answersCode(reason, dispute.networkReasonCode) ? reason : null;
+}
+
+/**
+ * The reason line for a work item (F-27). The checklists are Visa's, and a Mastercard code can map to one so
+ * it is recognised, but its Visa code is shown only on a Visa dispute: any other network gets its own code.
+ */
+export function describeReason(dispute: Pick<Dispute, 'reasonCode' | 'network' | 'networkReasonCode' | 'processorReason'>): string {
+  const reason = checklistFor(dispute);
+  const label = reason?.label ?? `Unmapped reason: ${dispute.processorReason}`;
+  const network = networkName(dispute.network);
+  if (network === null) return `${label} (card network not given)`;
+  if (network === 'Visa') {
+    const code = reason?.code ?? visaCode(dispute.networkReasonCode);
+    return code ? `${label} (${code})` : label;
+  }
+  return `${label} (${[network, dispute.networkReasonCode].filter(Boolean).join(' ')}, not covered by a checklist yet)`;
+}
 
 const normalise = (code: string): string => code.trim().toLowerCase().replace(/[\s_]+/g, '-');
 

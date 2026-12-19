@@ -29,6 +29,12 @@ describe('whyWeLose', () => {
     expect(insights.some((i) => i.reasonCode === 'visa-13.2')).toBe(false);
   });
 
+  it('counts a loss with no reason on record among all that were lost, never as if it were not there', () => {
+    const [first] = whyWeLose([...outcomes, row(500, 'visa-13.1', 'lost', null)]);
+    expect(first).toMatchObject({ count: 18, lostForReason: 23 });
+    expect(first!.sentence).toMatch(/^18 of 23 lost /);
+  });
+
   it('says nothing when there are no losses', () => {
     expect(whyWeLose(outcomes.filter((o) => o.result !== 'lost'))).toEqual([]);
   });

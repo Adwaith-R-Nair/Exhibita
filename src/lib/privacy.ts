@@ -14,6 +14,7 @@ import {
   type ClusterActionsLike,
   type PackLike,
 } from '../core/privacy';
+import { replaceOlderCopies } from './records';
 import { execSql } from './sql';
 
 /** The KVS prefixes whose records hold an account id. Keys are defined in lib/pack and lib/systemic. */
@@ -77,8 +78,16 @@ export async function reportPersonalData(): Promise<PrivacyReport> {
   return { reported: accounts.length, closed: closed.size };
 }
 
-/** Scheduled trigger handler. */
+/** How long the weekly job may spend replacing older copies. It has 120 seconds in all (manifest.yml). */
+const COPIES_MS = 60_000;
+
+/** Scheduled trigger handler. A failure in one half never stops the other. */
 export async function reportAccounts(): Promise<void> {
-  const result = await reportPersonalData();
-  console.log(`Personal data reporting: ${result.reported} accounts reported, ${result.closed} closed and erased`);
+  try {
+    const result = await reportPersonalData();
+    console.log(`Personal data reporting: ${result.reported} accounts reported, ${result.closed} closed and erased`);
+  } finally {
+    const replaced = await replaceOlderCopies(COPIES_MS).catch((error: unknown) => console.error('Could not replace older copies of dispute records', error));
+    if (replaced) console.log(`Replaced the older copy of the record on ${replaced} work items`);
+  }
 }

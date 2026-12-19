@@ -13,15 +13,20 @@ export interface Verdict {
   changed: boolean;
   /** True while some sources are unread or failed: nothing may be submitted on a partial record (review A1). */
   incomplete: boolean;
+  /** True when only the age of the rules the evidence was collected under stops a submission. Nothing else changes. */
+  outdated: boolean;
 }
 
-export function finalVerdict(evaluation: Evaluation, challenge: ChallengeResult, options: { collectionComplete?: boolean } = {}): Verdict {
+export function finalVerdict(evaluation: Evaluation, challenge: ChallengeResult, options: { collectionComplete?: boolean; currentRules?: boolean } = {}): Verdict {
   const complete = options.collectionComplete ?? true;
+  const ready = complete && evaluation.canSubmit && challenge.recommendation === 'fight';
+  const current = options.currentRules ?? true;
   return {
     recommendation: challenge.recommendation,
     why: challenge.why,
-    canSubmit: complete && evaluation.canSubmit && challenge.recommendation === 'fight',
+    canSubmit: ready && current,
     changed: challenge.changed,
     incomplete: !complete,
+    outdated: ready && !current,
   };
 }

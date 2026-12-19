@@ -24,6 +24,8 @@ export type EvidenceType =
   | 'delivery'
   | 'delivery-signature'
   | 'customer-message'
+  /** Text on a support ticket that the customer may have written, but nobody can confirm it (D-31). */
+  | 'unattributed-message'
   | 'refund'
   | 'policy'
   | 'product-description'
@@ -72,11 +74,25 @@ export interface EvidenceMeta {
   /** An explicit link (not a timing guess) to the incident or deploy behind this fact. */
   linkedIncident?: string;
   linkedDeploy?: string;
+  /** Incidents: the key Exhibita's tables hold, when the work item has another one now. linkedIncident names it by that one. */
+  recordedIncident?: string;
+  /** Refunds the incident affected, including those named by more than one incident. */
+  linkedRefundIds?: string[];
   /** Refunds and processor refunds: the refund this item is about, and its amount in minor units (review B6, D1). */
   refundId?: string;
   amount?: number;
-  /** Processor refunds: the charge the processor's view was read from. */
+  /** The currency of that amount, so a refund in another currency from the dispute is never compared with it. */
+  currency?: string;
+  /** Refunds: the charge refunded. Processor refunds: the charge the processor's view was read from. Missing on older records: the disputed one. */
   chargeId?: string;
+  /** Delivery: what the whole order cost, in minor units, which decides whether it needs a signature. Missing on older records. */
+  orderAmount?: number;
+  /** Refunds and credits on the disputed charge: what that charge took, in minor units, when the dispute is for less. */
+  chargeAmount?: number;
+  /** Processor refunds that are partial or that no refund record explains: what was credited, in minor units. */
+  credited?: number;
+  /** Money the processor returned (settled refunds, a refunded duplicate): null when it gave no date, so `at` is not its own (F-08). */
+  settledAt?: null;
   /** Policies: when the customer paid, so the policy-in-force check runs without webhook metadata (review B11). */
   purchasedAt?: string;
   /** Compelling Evidence 3.0: each criterion and whether it passed, so the UI can show a candidate versus a qualified case (review B8). */
@@ -92,8 +108,11 @@ export interface EvidenceCriterion {
 
 export type ReasonKey = 'visa-13.1' | 'visa-13.3' | 'visa-12.6.1' | 'visa-10.4' | 'visa-13.2' | 'visa-13.6';
 
-/** Card network. The rubrics are Visa rules; other networks are shown as not supported yet (review B9). */
-export type CardNetwork = 'visa' | 'mastercard' | 'amex' | 'discover' | 'unknown';
+/**
+ * Card network. The rubrics are Visa rules; every other network is shown by name as not supported yet (review
+ * B9). 'unknown' means only that the processor did not say; any other brand is kept as it came, such as 'jcb'.
+ */
+export type CardNetwork = 'visa' | 'mastercard' | 'amex' | 'discover' | 'unknown' | (string & {});
 
 export interface Dispute {
   externalId: string;
@@ -117,9 +136,14 @@ export interface Dispute {
 
 /** Context a requirement can use to decide whether it applies. */
 export interface RubricContext {
+  /** What the order cost, or the disputed amount when that is larger or the order's is not known. */
   amount: MinorUnits;
   /** Orders at or above this need a signed proof of delivery. */
   signatureThreshold: MinorUnits;
+  /** When the dispute arrived: evidence dated up to then is cited before evidence from after it. */
+  receivedAt?: string;
+  /** The disputed charge: a refund on another one is cited last. */
+  chargeId?: string | null;
 }
 
 /** A set of evidence states of one type. */

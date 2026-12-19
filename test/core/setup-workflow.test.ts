@@ -3,6 +3,9 @@ import {
   disputeWorkflowCreateBody,
   hasSubmitValidator,
   isAcceptedStatus,
+  isLostStatus,
+  isSubmittedStatus,
+  isWonStatus,
   planStatuses,
   SUBMIT_TRANSITION,
   validatorExtensionKey,
@@ -98,5 +101,25 @@ describe('planStatuses (found live on a site with its own "Accepted" status)', (
     expect(isAcceptedStatus('accepted')).toBe(true);
     expect(isAcceptedStatus('ACCEPTED (DISPUTE)')).toBe(true);
     expect(isAcceptedStatus('Accepted by finance')).toBe(false);
+  });
+
+  it('recognises won, lost and submitted under either name, and only those', () => {
+    const cases = [
+      [isWonStatus, 'Won'],
+      [isLostStatus, 'Lost'],
+      [isSubmittedStatus, 'Submitted'],
+    ] as const;
+    for (const [is, name] of cases) {
+      expect(is(name)).toBe(true);
+      expect(is(`${name} (dispute)`)).toBe(true);
+      expect(is(` ${name.toLowerCase()} `)).toBe(true);
+      expect(is(`${name.toUpperCase()} (DISPUTE)`)).toBe(true);
+      expect(is(`${name} by finance`)).toBe(false);
+      expect(is('')).toBe(false);
+    }
+    expect(isWonStatus('Lost')).toBe(false);
+    expect(isLostStatus('Accepted')).toBe(false);
+    expect(isSubmittedStatus('Ready to submit')).toBe(false);
+    expect(isAcceptedStatus('Won')).toBe(false);
   });
 });

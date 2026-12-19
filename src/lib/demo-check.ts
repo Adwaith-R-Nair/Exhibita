@@ -4,7 +4,9 @@
 
 import { generateWorld } from '../core/demo';
 import { normalizeDisputeEvent } from '../core/intake/normalize';
+import { isItemOf } from './dispute-item';
 import { evaluateIssue } from './evaluate-issue';
+import { getIssue } from './jira';
 import { getSeedState } from './seed';
 import { ledgerIssues } from './store';
 
@@ -32,19 +34,21 @@ export async function checkDemo(): Promise<DemoCheck | null> {
       world.disputes.slice(i, i + BATCH).map(async (d) => {
         const n = normalizeDisputeEvent(d.payload);
         if (!n.ok) return;
-        const issue = issues.get(n.dispute.externalId);
-        if (!issue) {
-          result.mismatches.push({ issueKey: null, externalId: n.dispute.externalId, scenario: d.scenario, expected: d.expected, actual: 'not created' });
-          return;
-        }
+        const { externalId } = n.dispute;
+        const missing = (actual: string) => void result.mismatches.push({ issueKey: null, externalId, scenario: d.scenario, expected: d.expected, actual });
+        const key = issues.get(externalId);
+        if (!key) return missing('not created');
+        const issue = await getIssue(key);
+        const loaded = issue && (await evaluateIssue(issue.key, issue.id));
+        // The key of a deleted work item can lead to another dispute's, or to somebody's own (D-52).
+        if (!loaded || !(loaded.record ? loaded.record.dispute.externalId === externalId : await isItemOf(issue, externalId))) return missing('its work item was deleted');
         result.found += 1;
-        const loaded = await evaluateIssue(issue);
         // A record whose collection did not finish says so, rather than reading as a wrong recommendation.
         const actual = loaded.record && loaded.record.collectedAt === null
           ? 'evidence not fully collected; open it and choose Collect evidence again'
           : (loaded.verdict?.recommendation ?? `no trusted record (${loaded.trust})`);
         if (actual === d.expected) result.matching += 1;
-        else result.mismatches.push({ issueKey: issue, externalId: n.dispute.externalId, scenario: d.scenario, expected: d.expected, actual });
+        else result.mismatches.push({ issueKey: issue.key, externalId, scenario: d.scenario, expected: d.expected, actual });
       }),
     );
   }

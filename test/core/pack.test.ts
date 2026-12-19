@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { challengeDispute } from '../../src/core/challenge/challenge';
-import { buildDefensePack, packFingerprint } from '../../src/core/pack';
+import { buildDefensePack, packFingerprint, packTitleKey } from '../../src/core/pack';
 import { evaluateDispute } from '../../src/core/rubric/evaluate';
 import { minor, type Dispute, type EvidenceItem } from '../../src/core/types';
 import { finalVerdict } from '../../src/core/verdict';
@@ -31,6 +31,14 @@ describe('buildDefensePack', () => {
     expect(pack.exhibits[2]).toMatchObject({ label: 'Inference', quote: 'got it, thanks' });
   });
 
+  it('names a search Exhibita ran in words, not by its storage key', () => {
+    const search = ev('d', 'customer-message', 'no-complaint', 'tickets?order=ORD-1', 'inference');
+    const items: EvidenceItem[] = [...evidence, { ...search, source: { kind: 'jsm', key: 'tickets?order=ORD-1', title: 'Support tickets about this order' } }];
+    const built = buildDefensePack({ issueKey: 'DSP-7', dispute, evidence: items, ...run(items), builtAt: '2026-11-29T00:00:00Z' });
+    if (!built.ok) throw new Error(built.reason);
+    expect(built.exhibits.map((e) => e.source).slice(2)).toEqual(['SUP-9', "Exhibita's own search: Support tickets about this order"]);
+  });
+
   it('maps each requirement to the exhibit that meets it', () => {
     if (!pack.ok) return;
     expect(pack.requirements.find((r) => r.label.startsWith('Proof of delivery'))?.exhibits).toEqual([1]);
@@ -43,6 +51,12 @@ describe('buildDefensePack', () => {
     expect(packFingerprint(dispute, [...evidence].reverse())).not.toBe(pack.fingerprint);
     const edited = evidence.map((e) => (e.id === 'b' ? { ...e, state: 'approved-not-completed' } : e));
     expect(packFingerprint(dispute, edited)).not.toBe(pack.fingerprint);
+  });
+
+  it('names its work item in its title, and only a pack title is read that way', () => {
+    if (!pack.ok) return;
+    expect(packTitleKey(`${pack.title} (2026-11-29 00:00 UTC)`)).toBe('DSP-7');
+    for (const t of ['Our notes', 'Copy of Defense pack: DSP-7, x', 'Defense pack: how we build them, part 2', 'Defense pack: DSP-7']) expect(packTitleKey(t)).toBeNull();
   });
 
   it('refuses to build a pack for a dispute that should not be submitted', () => {
@@ -81,7 +95,8 @@ describe('buildDefensePack edge cases', () => {
     const refused = buildDefensePack({ issueKey: 'DSP-9', dispute, evidence, evaluation: r.evaluation, challenge: r.challenge, verdict, builtAt: '2026-11-29T00:00:00Z' });
     expect(refused.ok).toBe(false);
     if (!refused.ok) {
-      expect(refused.reason).toMatch(/not been read yet/);
+      expect(refused.reason).toMatch(/has not all been read/);
+      expect(refused.reason).not.toMatch(/recommends|fight|accept|investigate/i);
       expect(refused.reason).not.toMatch(/are backed by evidence/);
     }
   });
@@ -91,5 +106,21 @@ describe('buildDefensePack edge cases', () => {
     const r = run(evidence);
     const pack = buildDefensePack({ issueKey: 'DSP-9', dispute: yen, evidence, evaluation: r.evaluation, challenge: r.challenge, verdict: r.verdict, builtAt: '2026-11-29T00:00:00Z' });
     if (pack.ok) expect(pack.title).toMatch(/5000 JPY/);
+  });
+});
+
+describe('packFingerprint covers the dispute as well as the evidence', () => {
+  const base = packFingerprint(dispute, evidence);
+  it('changes when any part of the dispute changes', () => {
+    for (const changed of [{ amount: minor(8901) }, { currency: 'EUR' }, { chargeId: 'ch_2' }, { respondBy: '2026-12-11T00:00:00Z' }, { reasonCode: 'visa-13.6' }, { externalId: 'dp_2' }]) {
+      expect(packFingerprint({ ...dispute, ...changed }, evidence)).not.toBe(base);
+    }
+  });
+  it('changes when the evidence changes or is reordered, and not when only object key order differs', () => {
+    expect(packFingerprint(dispute, [...evidence].reverse())).not.toBe(base);
+    expect(packFingerprint(dispute, evidence.slice(1))).not.toBe(base);
+    expect(packFingerprint({ ...dispute, ...{} }, structuredClone(evidence))).toBe(base);
+    const shuffled = Object.fromEntries(Object.entries(dispute).reverse()) as typeof dispute;
+    expect(packFingerprint(shuffled, evidence)).toBe(base);
   });
 });
