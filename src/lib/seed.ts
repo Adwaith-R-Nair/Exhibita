@@ -706,6 +706,7 @@ export const STEPS: readonly Step[] = [storage, payments, projects, workTypes, w
 export interface SeedProgress {
   /** The setup shown to this admin, including the start time for demos saved before run ids. */
   run: string | null;
+  creatingProjects: boolean;
   status: SeedState['status'] | 'idle';
   step: number;
   steps: string[];
@@ -719,6 +720,7 @@ export interface SeedProgress {
 
 const progress = (state: SeedState | null, message = ''): SeedProgress => ({
   run: state ? runOf(state) : null,
+  creatingProjects: !!state && STEPS[state.stepIndex] === projects,
   status: state?.status ?? 'idle',
   step: state?.stepIndex ?? 0,
   steps: STEPS.map((s) => s.label),
@@ -928,14 +930,22 @@ async function startHoldingClaim(seed: number): Promise<SeedProgress> {
 }
 
 /** Run one bounded piece of the current step and save where it got to. */
-export async function runSeedStep(ctx: SeedContext): Promise<SeedProgress> {
+export async function runSeedStep(ctx: SeedContext, expectedRun?: string): Promise<SeedProgress> {
+  // Older open pages omit the run. A delayed step from a newer page must never join a replacement demo.
+  const checkRun = (state: SeedState | null) => {
+    if (state && expectedRun !== undefined && runOf(state) !== expectedRun) {
+      throw new Error('The demo changed while setup was running. Check its current progress before continuing.');
+    }
+  };
   const peek = await getSeedState();
+  checkRun(peek);
   if (!peek || peek.status !== 'running') return progress(peek, peek?.status === 'done' ? 'Done' : 'Not running');
   const claim = await takeStepClaim();
   if (!claim) return progress(peek, 'Setup could be waiting on a request already running in another tab. An interrupted request can keep this step busy for up to a minute. Retrying automatically.');
   try {
     // Read again now that the claim is ours: another call may have moved the state on, or removal may have stopped it.
     const state = await getSeedState();
+    checkRun(state);
     if (!state || state.status !== 'running') return progress(state, state?.status === 'done' ? 'Done' : 'Not running');
     return await runStepHoldingClaim(state, ctx);
   } finally {

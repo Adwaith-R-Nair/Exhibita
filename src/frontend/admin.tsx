@@ -42,6 +42,7 @@ interface SeedProgress {
   run: string | null;
   status: 'idle' | 'running' | 'done' | 'failed';
   step: number;
+  creatingProjects?: boolean;
   steps: string[];
   label: string;
   message: string;
@@ -112,31 +113,43 @@ function DemoData({ work, setWork, status, testing }: DemoDataProps) {
   const go = async () => {
     setWork('seed');
     startAfresh();
-    let started = false;
+    let previous: SeedProgress | null = null;
+    let retriedProject = false;
     /** Setup ended because the demo went, which this page would otherwise pass over in silence. */
     const removedMeanwhile = async (p: SeedProgress | null) => {
-      if (!started || !p || !(p.status === 'idle' || p.removing)) return false;
+      if (!previous || !p || !(p.status === 'idle' || p.removing)) return false;
       setSetupError({ text: 'The demo data was removed while setup was running, perhaps in another tab.', unsure: false });
       // Only a status read says how that removal ended.
       await status.reload();
       return true;
     };
     try {
-      let p = await call<SeedProgress>('seedStart');
-      started = true;
-      status.set(p);
-      while (p.status === 'running') {
-        p = await call<SeedProgress>('seedStep');
-        status.set(p);
+      do {
+        try {
+          previous = previous
+            ? await call<SeedProgress>('seedStep', { run: previous.run })
+            : await call<SeedProgress>('seedStart');
+        } catch (e) {
+          // A lost reply can mean the work finished. Only resume a timed-out project step in the same running demo.
+          const now = await call<SeedProgress>('seedStatus').catch(() => null);
+          if (
+            !retriedProject && e instanceof NoAnswerError && e.timedOut && previous?.creatingProjects && previous.run &&
+            now?.status === 'running' && !now.removing && now.creatingProjects && now.run === previous.run && now.step === previous.step
+          ) {
+            retriedProject = true;
+            status.set({ ...now, message: 'Jira is taking longer than usual. Retrying automatically. Keep this page open.' });
+            await pause(2000);
+            continue;
+          }
+          if (now) status.set(now);
+          if (now?.status !== 'done' && !(await removedMeanwhile(now))) setSetupError(failureOf(e, now));
+          return;
+        }
+        status.set(previous);
         // Another tab holds the lock, or Jira is still publishing: wait a moment instead of hammering.
-        if (/another tab|still publishing/.test(p.message)) await pause(2000);
-      }
-      await removedMeanwhile(p);
-    } catch (e) {
-      // The step may have been done, or even have been the last one: the status says where setup really stands.
-      const now = await call<SeedProgress>('seedStatus').catch(() => null);
-      if (now) status.set(now);
-      if (now?.status !== 'done' && !(await removedMeanwhile(now))) setSetupError(failureOf(e, now));
+        if (/another tab|still publishing/.test(previous.message)) await pause(2000);
+      } while (previous.status === 'running' && !previous.removing);
+      await removedMeanwhile(previous);
     } finally {
       setWork(null);
     }

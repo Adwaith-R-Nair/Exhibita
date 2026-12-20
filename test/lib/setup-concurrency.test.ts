@@ -82,6 +82,32 @@ describe('stress T4: two tabs running setup', () => {
     expect(((await admin('checkDemo')) as unknown as { matching: number }).matching).toBe(63);
   });
 
+  it('marks only project creation as eligible for a timeout retry', async () => {
+    await stepUntil(2);
+    const p = await admin('seedStatus');
+    expect(p.creatingProjects).toBe(true);
+    expect((await admin('seedStep', { run: p.run })).creatingProjects).toBe(true);
+    await stepUntil(3);
+    expect((await admin('seedStatus')).creatingProjects).toBe(false);
+  });
+
+  it.each([1, 2])('a delayed project retry cannot advance a replacement demo (read %i)', async (replaceAt) => {
+    await stepUntil(2);
+    const { run } = await admin('seedStatus');
+    expect(run).toBeTruthy();
+    let reads = 0;
+    kvHooks.push((op, key) => {
+      if (op === 'get' && key === 'demo:seed:v1' && ++reads === replaceAt) {
+        store.set(key, { ...(store.get(key) as object), runId: 'replacement' });
+      }
+    });
+    const result = await admin('seedStep', { run });
+    expect(snap().projects).toEqual([]);
+    expect(result.__exhibitaError).toMatch(/demo.*changed/i);
+    const next = await admin('seedStep', { run: 'replacement' });
+    expect(next.message).toContain('Created Disputes');
+  });
+
   it('describes an interrupted setup without assuming another tab is open', async () => {
     await admin('seedStart');
     await admin('seedStep');

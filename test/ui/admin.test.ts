@@ -635,6 +635,94 @@ describe('each read and each action says only what became of itself', () => {
     const cutOff = () => saveSeedState({ seed: 1, now: new Date().toISOString(), runId: 'r', disputesKey: 'DSP', stepIndex: 2, cursor: 0, refs: {}, createdProjects: [], projectKeys: {}, pendingCreate: null, createdSpace: null, notes: [], status: 'running', error: null, lockedUntil: null, startedAt: '', finishedAt: null } as never);
     const running = (over: Record<string, unknown> = {}) => seed({ status: 'running', step: 2, label: 'Tickets', message: '', ...over });
 
+    describe('project request timeout', () => {
+      const projects = { ...running(), run: 'demo-a', label: 'Creating projects', creatingProjects: true, removing: false };
+      const timeout = 'There was an error invoking the function - Task timed out after 25.00 seconds';
+      const steps = () => bridge.calls.filter((c) => c.key === 'seedStep');
+      const interrupt = (count = 1, message = timeout) => {
+        bridge.hooks.push((k) => { if (k === 'seedStep' && count-- > 0) throw new Error(message); });
+      };
+
+      it('waits for the original project request and continues the same run without another press', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        stub('seedStatus', seed({ status: 'idle' }), projects);
+        stub('seedStart', projects);
+        interrupt();
+        stub('seedStep', { ...projects, message: 'Waiting for another tab.' }, seed({ run: projects.run }));
+        const ui = await open();
+        const going = ui.click('Set up demo data');
+        await settle();
+        expect(ui.has(/retrying automatically/i)).toBe(true);
+        expect(ui.button('Remove demo data')).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        expect(steps()).toHaveLength(2);
+        expect(ui.has('Waiting for another tab.')).toBe(true);
+        await vi.advanceTimersByTimeAsync(2000);
+        await going;
+        await settle();
+        expect(ui.has('Demo data is set up')).toBe(true);
+        expect(steps().map((c) => c.payload)).toEqual(Array(3).fill({ run: projects.run }));
+        expect(bridge.calls.filter((c) => c.key === 'seedStart')).toHaveLength(1);
+      });
+
+      it('stops on a second timeout and offers a manual resume', async () => {
+        stub('seedStatus', projects);
+        stub('seedStart', projects);
+        interrupt(2);
+        stub('seedStep', seed());
+        const ui = await open();
+        await ui.click('Resume demo setup');
+        await settle();
+        expect(steps()).toHaveLength(2);
+        expect(ui.has('Demo setup stopped')).toBe(true);
+        expect(button(ui, 'Resume demo setup')).toBe(true);
+      });
+
+      it.each([
+        ['another run', projects, { ...projects, run: 'demo-b' }],
+        ['no run id', { ...projects, run: null }, { ...projects, run: null }],
+        ['a different step', projects, { ...projects, step: 3 }],
+        ['a removal', projects, { ...projects, removing: true }],
+        ['a stopped run', projects, { ...projects, status: 'failed' }],
+        ['a different operation', { ...projects, creatingProjects: false }, { ...projects, creatingProjects: false }],
+      ] as const)('does not retry with %s', async (_, before, after) => {
+        stub('seedStatus', before, after);
+        stub('seedStart', before);
+        interrupt();
+        stub('seedStep', seed());
+        const ui = await open();
+        await ui.click('Resume demo setup');
+        await settle();
+        expect(steps()).toHaveLength(1);
+      });
+
+      it('does not retry without a fresh status', async () => {
+        bridge.hooks.push((k) => { if (k === 'seedStatus' && steps().length) throw new Error('status unavailable'); });
+        stub('seedStatus', projects);
+        stub('seedStart', projects);
+        interrupt();
+        stub('seedStep', seed());
+        const ui = await open();
+        await ui.click('Resume demo setup');
+        await settle();
+        expect(steps()).toHaveLength(1);
+        expect(ui.has('setup may have gone on')).toBe(true);
+      });
+
+      it.each(['connection lost', 'resolver failure'])('does not retry a %s', async (failure) => {
+        stub('seedStatus', projects);
+        stub('seedStart', projects);
+        if (failure === 'resolver failure') stub('seedStep', { __exhibitaError: timeout }, seed());
+        else interrupt(1, failure);
+        const ui = await open();
+        await ui.click('Resume demo setup');
+        await settle();
+        expect(steps()).toHaveLength(1);
+        expect(button(ui, 'Resume demo setup')).toBe(true);
+      });
+    });
+
     it('offers to resume and to remove, right after opening the page and after another cut', async () => {
       await cutOff();
       bridge.hooks.push(async (k) => (k === 'seedStart' ? { result: await startSeed() } : undefined)); // skips only its Confluence check

@@ -466,3 +466,9 @@ Label the original totals in the title. Do not put a sample payment list or a cl
 A project create and the reads and writes needed for service roles shared one 25-second invocation. Two live setup runs stopped during project creation. The logs did not identify the slow call.
 
 Save the id returned by Jira before assigning roles. On the next setup call, check that the same key still names the recorded id. Stop if the project is missing or has been replaced. Keep the same eleven steps, ownership checks and one-minute claim. A delay can mean another tab is working or the previous request ended before releasing its claim.
+
+## D-62: Continue a timed-out project step once in the same demo
+
+Even with role assignment in a separate request, creating a service project can take longer than the 25 seconds Forge allows. The project may already exist when the page loses the reply.
+
+After a project step times out at 25 seconds, read the saved progress. Continue automatically once per press only if the same demo is still running on the same project step and removal has not begun. Use the ordinary step claim and ownership checks. Check the run again under the claim so a delayed request cannot advance a replacement demo. Keep manual resume for a second timeout and stop on other failures. Never replay the start or removal actions automatically.

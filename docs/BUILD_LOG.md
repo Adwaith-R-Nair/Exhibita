@@ -100,6 +100,11 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## Recovering from a slow service project (20 Dec 2026)
+
+- The 2.2.0 development setup finished without intervention. Production 3.13.0 reached the 25-second limit while creating Customer support. One Resume let it finish after the earlier request's claim expired. All 63 recommendations, ten validation cases and nine platform checks then passed.
+- Two page tests failed before automatic continuation. A second timeout still leaves the admin in control. Three backend tests exposed the missing project-step signal and a delayed request that could create a project for a replacement run, including a change between the two state reads. The page now sends the run id and setup checks it before and after taking the claim (D-62).
+
 ## Project creation and refund guidance (20 Dec 2026)
 
 - Creating a service project and assigning its roles used to share one invocation. After a timeout, the lock message assumed another tab was open. Setup now saves the project id and verifies it before role assignment on the next call. An interrupted request can hold the lock for up to one minute (D-61).

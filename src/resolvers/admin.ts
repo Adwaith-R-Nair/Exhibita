@@ -250,11 +250,11 @@ resolver.define('seedStart', async ({ context }) => {
   return startSeed();
 });
 
-resolver.define('seedStep', async ({ context }) => {
+resolver.define('seedStep', async ({ context, payload }) => {
   await requireSiteAdmin();
   const localId = (context as { localId?: string }).localId;
   if (!context.accountId || !localId) throw new Error('Run demo setup from the Exhibita setup page as a site admin.');
-  return runSeedStep({ accountId: context.accountId, localId });
+  return runSeedStep({ accountId: context.accountId, localId }, payload?.run);
 });
 
 resolver.define('checkDemo', async () => {
