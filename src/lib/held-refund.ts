@@ -9,16 +9,23 @@ import { adfToText } from '../core/sources/adf';
 import { addComment } from './jira-setup';
 import { holdQueuedRefund } from './store';
 
+// A retry can arrive after an upgrade. Recognise the complete previous wording for this order and incident.
+const earlierHoldNote = (orderId: string, incidentKey: string) =>
+  `This customer's queued refund is on hold to prevent a duplicate payment. It was queued for ${orderId} as a proactive refund after ${incidentKey}. If a dispute that is accepted or lost returns the same money, on the charge it refunds or on the other half of a payment taken twice, the refund is no longer owed. Otherwise it still is.`;
+
 /**
  * Whether the dispute already carries this note. The comment itself is the record that it was posted, so a lost
  * answer or a crash cannot leave the two disagreeing. When that cannot be read it is posted: twice is better than never.
  */
-async function noteThere(issueId: string, note: string): Promise<boolean> {
+async function noteThere(issueId: string, note: string, earlier: string): Promise<boolean> {
   try {
     const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment?orderBy=-created&maxResults=100`, { headers: { Accept: 'application/json' } });
     if (!res.ok) return false;
     const { comments = [] } = (await res.json()) as { comments?: { body?: unknown }[] };
-    return comments.some((c) => adfToText(c.body).includes(note));
+    return comments.some((c) => {
+      const text = adfToText(c.body);
+      return text.includes(note) || text.includes(earlier);
+    });
   } catch {
     return false;
   }
@@ -40,7 +47,7 @@ export async function holdRefundsFor(issue: { id: string; key: string; status: s
     const held = await holdQueuedRefund(orderId, issue.done ? disputeId : null).catch((error: unknown) => void failures.push(error));
     if (!held) continue;
     const note = heldRefundNote(orderId, held.incidentKey);
-    if (!held.newly && (await noteThere(issue.id, note))) continue;
+    if (!held.newly && (await noteThere(issue.id, note, earlierHoldNote(orderId, held.incidentKey)))) continue;
     await addComment(issue.id, note, 'internal').catch((error: unknown) => {
       if (!refusedForGood(error)) noted = false;
       console.warn(`Could not note the held refund on ${issue.key}`, error);

@@ -64,6 +64,15 @@ beforeEach(async () => {
   page ??= await loadPage(() => import('../../src/frontend/panel'));
 }, 60000);
 
+it('warns against a second credit beside Accept, without adding it to a Fight decision', async () => {
+  const accepted = await open('ORD-10001');
+  expect(accepted.ui.text()).toContain('Do not refund the same amount twice');
+  expect(accepted.ui.text()).toContain('even if Jira suggests a refund');
+  await accepted.ui.unmount();
+  const fight = await open('ORD-10252');
+  expect(fight.ui.text()).not.toContain('Do not refund the same amount twice');
+});
+
 describe('a person who may only view', () => {
   it('is not offered Collect again or the defense pack', async () => {
     viewOnly();

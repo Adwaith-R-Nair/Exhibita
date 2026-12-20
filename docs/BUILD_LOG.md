@@ -100,11 +100,17 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## Project creation and refund guidance (20 Dec 2026)
+
+- Creating a service project and assigning its roles used to share one invocation. After a timeout, the lock message assumed another tab was open. Setup now saves the project id and verifies it before role assignment on the next call. An interrupted request can hold the lock for up to one minute (D-61).
+- Jira suggested completing a held refund after accepting the same dispute. The evidence panel, internal note and analyst guidance now warn against paying twice. The separate Jira suggestions are outside the app's control. A retry recognises an existing hold note from the previous release.
+- Seven new tests failed first. They cover the two project types that need roles, a replaced project, an interrupted request, Accept versus Fight guidance, the hold note and a retry across the upgrade.
+
 ## Refund tracking after a new dispute (20 Dec 2026)
 
 - On a fresh installation, all 63 decisions, ten validation cases and nine platform checks passed. The workflow blocked the missing refund and allowed the signed delivery. The incident reached 39 accepted disputes and $6,166.00 including fees.
 - After acceptance, the queue correctly excluded ORD-10039. The tracking ticket still listed the order and encouraged payment. A second test interrupted the run after Jira created the ticket and before any queue entry existed. The ticket incorrectly claimed cancellation had succeeded. Both tests failed first.
-- The local change labels the original figures, removes the sample payment list and directs the reader to check the current records. Exceptions retain their order references for review. The change only affects newly created tickets (D-60).
+- The change labels the original figures, removes the sample payment list and directs the reader to check the current records. Exceptions retain their order references for review. The change only affects newly created tickets (D-60).
 
 ## Development installation on the judge test site (19 Dec 2026)
 

@@ -684,6 +684,12 @@ function App() {
         </SectionMessage>
       )}
 
+      {answered && !collecting && !incomplete && rows.recommendation === 'accept' && (
+        <SectionMessage appearance="warning" title="Do not refund the same amount twice">
+          <Text>Check the dispute outcome and processor credits. If the bank returned the money, do not pay it again, even if Jira suggests a refund.</Text>
+        </SectionMessage>
+      )}
+
       {answered && rows.changed && (
         <SectionMessage appearance={rows.recommendation === 'accept' ? 'discovery' : 'warning'} title={`Changed from ${checklist.text} to ${final.text}`}>
           <Text>The checklist alone said {checklist.text.toLowerCase()}. The challenge found the case against us below.</Text>

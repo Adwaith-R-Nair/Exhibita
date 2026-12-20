@@ -10,6 +10,8 @@ vi.mock('@forge/realtime', async () => (await import('../support/forge')).realti
 vi.mock('@forge/events', async () => (await import('../support/forge')).eventsModule);
 vi.mock('@forge/resolver', async () => (await import('../support/forge')).resolverModule);
 
+import { holdRefundsFor } from '../../src/lib/held-refund';
+import { adfParagraphs } from '../../src/lib/jira-setup';
 import { heldRefundNote } from '../../src/core/cluster/plan';
 import { eventBody } from '../../src/core/intake/event';
 import { normalizeDisputeEvent } from '../../src/core/intake/normalize';
@@ -48,6 +50,28 @@ const disputeItems = () => [...issues.keys()].filter((k) => k.startsWith('DSP-')
 beforeEach(async () => {
   for (const m of ['log', 'warn', 'error'] as const) vi.spyOn(console, m).mockImplementation(() => {});
   await demoSite([]);
+});
+
+it('keeps one internal hold note when a retry finds the previous release wording', async () => {
+  queueRow(ORDER);
+  await deliver(newDispute(ORDER, 'dp'));
+  const issue = itemOf();
+  const note = issue.comments.find(c => JSON.stringify(c.body).includes('on hold'))!;
+  note.body = adfParagraphs(`This customer's queued refund is on hold to prevent a duplicate payment. It was queued for ${ORDER} as a proactive refund after INC-1. If a dispute that is accepted or lost returns the same money, on the charge it refunds or on the other half of a payment taken twice, the refund is no longer owed. Otherwise it still is.`);
+  const before = issue.comments.length;
+  await holdRefundsFor({ ...issue, done: false }, 'dp', [ORDER]);
+  expect(issue.comments).toHaveLength(before);
+});
+
+it('puts an explicit payment stop on the held refund after intake and its retry', async () => {
+  queueRow(ORDER);
+  const dispute = newDispute(ORDER, 'dp');
+  await deliver(dispute);
+  await deliver(dispute);
+  expect([queueOf(ORDER), notes()]).toEqual([['held'], 1]);
+  const text = JSON.stringify(itemOf().comments);
+  expect(text).toContain('Do not send or request this refund while it is on hold');
+  expect(text).toContain('Never refund an amount already returned by the bank');
 });
 
 describe('INT-1: the ledger and the record name the same order', () => {

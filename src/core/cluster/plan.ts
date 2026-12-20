@@ -100,7 +100,7 @@ export interface ClusterPlan {
 
 /** Posted on a dispute whose order has a proactive refund, when that refund is put on hold. */
 export const heldRefundNote = (orderId: string, incidentKey: string) =>
-  `This customer's queued refund is on hold to prevent a duplicate payment. It was queued for ${orderId} as a proactive refund after ${incidentKey}. If a dispute that is accepted or lost returns the same money, on the charge it refunds or on the other half of a payment taken twice, the refund is no longer owed. Otherwise it still is.`;
+  `Do not send or request this refund while it is on hold. It was queued for ${orderId} as a proactive refund after ${incidentKey}. Never refund an amount already returned by the bank, including on the other half of a duplicate payment. Check the dispute outcome and processor credits before releasing any remaining balance.`;
 
 /** The stuck refunds accepting this dispute settles, and the ones among them its evidence links to the incident. */
 function stuckRefunds(c: PlanCase | undefined, incidentKey: string): { ids: string[]; fromIncident: string[] } {
