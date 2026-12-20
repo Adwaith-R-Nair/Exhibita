@@ -82,6 +82,16 @@ describe('stress T4: two tabs running setup', () => {
     expect(((await admin('checkDemo')) as unknown as { matching: number }).matching).toBe(63);
   });
 
+  it('describes an interrupted setup without assuming another tab is open', async () => {
+    await admin('seedStart');
+    await admin('seedStep');
+    expect(await claimAction('demo:seed-step', 60_000, 'stopped')).toBe(true);
+    const { message } = await admin('seedStep');
+    expect(message).toMatch(/interrupted.*minute/i);
+    expect(message).toMatch(/another tab/);
+    expect(message).not.toMatch(/^Setup is already running in another tab/);
+  });
+
   it('a step that crashed holding the claim can be taken again after the lease', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     await admin('seedStart');

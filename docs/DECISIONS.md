@@ -460,3 +460,9 @@ A temporary failure while reading the winner or deleting a duplicate carries the
 Jira can create the tracking ticket before the queue write succeeds. Once the queue exists, a new dispute, processor credit or manual decision can still change what is owed.
 
 Label the original totals in the title. Do not put a sample payment list or a claim that cancellation succeeded in the ticket. Direct the reader to check the current queue, disputes and processor credits. Keep the references and amounts needed to investigate exceptions, with a warning to verify the balance. Existing tickets retain their original text.
+
+## D-61: Give service project roles their own setup call
+
+A project create and the reads and writes needed for service roles shared one 25-second invocation. Two live setup runs stopped during project creation. The logs did not identify the slow call.
+
+Save the id returned by Jira before assigning roles. On the next setup call, check that the same key still names the recorded id. Stop if the project is missing or has been replaced. Keep the same eleven steps, ownership checks and one-minute claim. A delay can mean another tab is working or the previous request ended before releasing its claim.

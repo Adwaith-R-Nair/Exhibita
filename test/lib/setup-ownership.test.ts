@@ -24,6 +24,41 @@ beforeEach(() => {
 const state = () => store.get('demo:seed:v1') as SeedState;
 const isProjectCreate = (q: { method: string; path: string }) => q.method === 'POST' && q.path === '/rest/api/3/project';
 
+describe('bounds on service project creation', () => {
+  async function createUntil(key: string) {
+    await admin('seedStart');
+    for (let i = 0; i < 50; i++) {
+      const from = requests.length;
+      await admin('seedStep');
+      const sent = requests.slice(from);
+      if (sent.some(q => isProjectCreate(q) && (q.body as { key: string }).key === key)) return sent;
+    }
+    throw new Error('Missing create for ' + key);
+  }
+
+  it.each(['DSP', 'SUP'])('reserves a separate invocation for %s role setup', async (key) => {
+    const sent = await createUntil(key);
+    expect(state().refs[`project:${key}`]).toBe(projects.get(key));
+    const roles = `/rest/api/3/project/${key}/role`;
+    expect(sent.some(q => q.path === roles)).toBe(false);
+    const from = requests.length;
+    await admin('seedStep');
+    expect(requests.slice(from).some(q => q.path === roles)).toBe(true);
+    expect(requests.slice(from).some(isProjectCreate)).toBe(false);
+    expect((await runSetup()).status).toBe('done');
+    expect(site.counts.projectCreates).toBe(4);
+  });
+
+  it('never assigns roles to a replacement project during the pause', async () => {
+    await createUntil('SUP');
+    projects.set('SUP', '99989');
+    const from = requests.length;
+    expect((await admin('seedStep')).status).toBe('failed');
+    expect(requests.slice(from).some(q => q.path.includes('/project/SUP/role'))).toBe(false);
+    expect(state().refs['project:SUP']).not.toBe('99989');
+  });
+});
+
 describe('a create that was refused leaves no claim behind', () => {
   it('disputes project refused because the key is in the trash, then restored as the message says: it stays the user\'s', async () => {
     site.trashed.add('DSP');

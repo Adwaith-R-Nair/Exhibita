@@ -250,6 +250,12 @@ const projects: Step = {
       return { done: false, message: `${key} is the disputes project; trying ${keyOfRole(state, p.role)}` };
     }
     let project = await readProject(key);
+    // A previous call created this service project. A key alone cannot prove it is still the same one.
+    const savedId = state.refs[`project:${key}`];
+    if (p.kind === 'service' && savedId && state.createdProjects.includes(key)) {
+      if (!project) throw new Error(`Project ${key} was created, but Jira does not show it yet. Resume setup in a minute.`);
+      if (project.id !== savedId) throw new Error(`Project ${key} changed during setup. Check the project before resuming. No roles were assigned to its replacement.`);
+    }
     if (project && !madeByThisSetup(state, project)) {
       // Not provably ours, so it is treated as someone's own. If an earlier create for this key was never
       // answered, or recorded without an id, removal names the project instead of passing it over in silence.
@@ -297,6 +303,8 @@ const projects: Step = {
       }
       claimProject(state, key, id);
       await checkpoint();
+      // Leave the cursor here so role assignment gets a fresh invocation budget.
+      if (p.kind === 'service') return { done: false, message: `Created ${name} (${key}). Checking project roles next.` };
       project = await readProject(key);
       if (!project) throw new Error(`Project ${key} was created, but Jira does not show it yet. Resume setup in a minute.`);
     } else if (madeByThisSetup(state, project) && state.refs[`project:${key}`] !== project.id) {
@@ -860,7 +868,7 @@ export async function startSeed(seed = 20261126): Promise<SeedProgress> {
   const joined = alreadyStarted(await getSeedState());
   if (joined) return joined;
   const claim = await takeStepClaim();
-  if (!claim) throw new Error('Demo setup or removal is running in another tab. Try again in a moment.');
+  if (!claim) throw new Error('Demo setup or removal may be running in another tab. If the previous request was interrupted, wait a minute and try again.');
   try {
     return await startHoldingClaim(seed);
   } finally {
@@ -924,7 +932,7 @@ export async function runSeedStep(ctx: SeedContext): Promise<SeedProgress> {
   const peek = await getSeedState();
   if (!peek || peek.status !== 'running') return progress(peek, peek?.status === 'done' ? 'Done' : 'Not running');
   const claim = await takeStepClaim();
-  if (!claim) return progress(peek, 'Setup is already running in another tab');
+  if (!claim) return progress(peek, 'Setup could be waiting on a request already running in another tab. An interrupted request can keep this step busy for up to a minute. Retrying automatically.');
   try {
     // Read again now that the claim is ours: another call may have moved the state on, or removal may have stopped it.
     const state = await getSeedState();
