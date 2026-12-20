@@ -661,7 +661,7 @@ describe('what the page may say', () => {
     expect(total!.n).toBe(247);
     expect(c.toQueue.total.replace(/[$,]/g, '')).toBe((Number(total!.cents) / 100).toFixed(2));
     const tracking = [...issues.values()].find((i) => i.labels.includes('proactive-refund'))!;
-    expect(tracking.summary).toBe(`Proactive refunds for INC-1: 247 refunds for 246 customers, ${c.toQueue.total}`);
+    expect(tracking.summary).toBe(`Proactive refunds for INC-1: 247 refunds for 246 customers, ${c.toQueue.total} at review`);
     expect(JSON.stringify(tracking.description)).toContain('246 customers were affected');
   });
 });

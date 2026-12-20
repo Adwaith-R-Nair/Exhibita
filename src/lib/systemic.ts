@@ -1595,7 +1595,7 @@ async function createRefundTracking(view: ClusterView, incidentId: string, incid
   const projectKey = sources.ticketProjectKey ?? (await getConfig()).projectKey;
   const type = await workTypeFor(projectKey, 'Task');
   const listed = (o: AffectedOrder) => `${o.orderId} · ${o.customer} · ${formatMoney({ amount: o.amount, currency: o.currency })}`;
-  const lines = orders.slice(0, 25).map(listed);
+  // The ticket is created before the queue writes. It survives interruptions and later disputes.
   const holdFirst = view.toQueue.holdFirst?.length ?? 0;
   return createOnce(incidentId, incidentKey, 'refundsIntent', projectKey, refundsLabel(incidentId), async () => {
     const result = await createIssuesBulk(
@@ -1604,18 +1604,17 @@ async function createRefundTracking(view: ClusterView, incidentId: string, incid
           fields: {
             project: { key: projectKey },
             issuetype: { id: type.id },
-            summary: `Proactive refunds for ${incidentKey}: ${refunds === customers ? '' : `${plural(refunds, 'refund')} for `}${plural(customers, 'customer')}, ${total}`,
+            summary: `Proactive refunds for ${incidentKey}: ${refunds === customers ? '' : `${plural(refunds, 'refund')} for `}${plural(customers, 'customer')}, ${total} at review`,
             description: adfParagraphs(
               [
-                holdFirst === 0
-                  ? `${plural(customers, 'customer')} ${wasOrWere(customers)} affected by ${incidentKey} and ${byCount(customers, 'has', 'have')} not disputed. Refunding them now avoids ${plural(refunds, 'possible dispute')} and ${byCount(refunds, 'its fee', 'their fees')}.`
-                  : `${plural(customers, 'customer')} ${wasOrWere(customers)} affected by ${incidentKey} and ${byCount(customers, 'is', 'are')} still owed a refund. ${plural(holdFirst, 'refund')} ${byCount(holdFirst, 'goes', 'go')} on hold first, because the dispute was won, and ${byCount(holdFirst, 'is', 'are')} released with the held refunds on the Exhibita page.`,
-                'Each queued refund replaces the customer\'s stuck refund, which Exhibita has cancelled so a replay of the refund worker cannot pay twice.',
-                'The full list is in the Exhibita refund queue. First orders:',
-                ...lines,
-                orders.length > lines.length ? `and ${orders.length - lines.length} more.` : '',
+                'Do not pay from this ticket. It records the original review and does not confirm that refunds were queued or cancelled.',
+                'Check the current refund queue, disputes and processor credits before paying. Skip held or cancelled refunds.',
+                `${plural(customers, 'customer')} ${wasOrWere(customers)} affected by ${incidentKey} at the time of review.`,
+                holdFirst > 0
+                  ? `${plural(holdFirst, 'refund')} ${byCount(holdFirst, 'was', 'were')} marked for an initial hold after a won dispute. Review held refunds in Exhibita before release.`
+                  : '',
                 ...(view.plan.notQueued.length > 0
-                  ? ['The refund queue does not cover these. Pay these by hand:', ...view.plan.notQueued.map(listed)]
+                  ? ['These refunds were outside the queue at review. Check each balance before any manual payment.', ...view.plan.notQueued.map(listed)]
                   : []),
                 ...(view.plan.toCheck.length > 0
                   ? ['Check at the processor before paying, because a credit may have paid these already:', ...view.plan.toCheck.map((o) => `${o.orderId} · ${o.customer} · up to ${formatMoney({ amount: o.amount, currency: o.currency })}`)]

@@ -100,6 +100,12 @@ This is the engineering log for Exhibita, a Forge app for Jira Service Managemen
 
 ---
 
+## Refund tracking after a new dispute (20 Dec 2026)
+
+- On a fresh installation, all 63 decisions, ten validation cases and nine platform checks passed. The workflow blocked the missing refund and allowed the signed delivery. The incident reached 39 accepted disputes and $6,166.00 including fees.
+- After acceptance, the queue correctly excluded ORD-10039. The tracking ticket still listed the order and encouraged payment. A second test interrupted the run after Jira created the ticket and before any queue entry existed. The ticket incorrectly claimed cancellation had succeeded. Both tests failed first.
+- The local change labels the original figures, removes the sample payment list and directs the reader to check the current records. Exceptions retain their order references for review. The change only affects newly created tickets (D-60).
+
 ## Development installation on the judge test site (19 Dec 2026)
 
 The release review reopened before the submission deadline. An isolated development environment avoided changing either of the older installations on the filmed site. Jira and Confluence shared a single installation on the judge test site. All nine platform checks passed. Setup reached 63 of 63 recommendations and 10 of 10 validation cases, but step 5 warned that the existing workflow lacked this installation's submit check.

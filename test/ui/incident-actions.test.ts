@@ -161,6 +161,16 @@ describe('SCR-2: correcting the queue does only what was confirmed', () => {
     expect(await call('queueRefunds', { incidentKey: INC, token: tokens.refunds })).toMatchObject({ count: done.count, reduced: 0 });
   });
 
+  it('the tracking ticket can exist before a single refund has been queued or replaced', async () => {
+    failSave(':refundsTracking');
+    await expect(queue()).rejects.toThrow();
+    works();
+    expect(row(LATE)).toBeUndefined();
+    const ticket = [...issues.values()].find((i) => i.labels.includes('proactive-refund'))!;
+    expect(textOf(ticket.description)).not.toContain('Exhibita has cancelled');
+    expect(textOf(ticket.description)).toContain('does not confirm that refunds were queued or cancelled');
+  });
+
   it.each([':refundsTracking', ':refundsUnlinked', ':refundsQueued'])('a first run that stopped at saving %s is finished by the same confirmation', async (name) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { tokens } = await card();
@@ -343,6 +353,8 @@ describe('SCR-3: refunds that go on hold as they are queued', () => {
     expect(notesOn(issueFor(O), 'on hold')).toBe(1);
     expect(audits('cluster-fix-queue')).toMatchObject([{ incidentKey: INC, orderId: O, fix: 'hold' }]);
     expect(ui.text()).toContain('1 refund was put on hold.');
+    const ticket = [...issues.values()].find((i) => i.labels.includes('proactive-refund'))!;
+    expect(textOf(ticket.description)).toContain('1 refund was marked for an initial hold');
   });
 
   it('a note Jira refuses is named on the page', async () => {
@@ -373,6 +385,8 @@ describe('SCR-3: refunds that go on hold as they are queued', () => {
     expect(said).toContain('go on hold first, because their disputes were won');
     for (const o of [O, ...more]) expect([o, row(o)!.status, notesOn(issueFor(o), 'on hold')]).toEqual([o, 'held', 1]);
     expect(ui.text()).toContain('8 refunds were put on hold.');
+    const ticket = [...issues.values()].find((i) => i.labels.includes('proactive-refund'))!;
+    expect(textOf(ticket.description)).toContain('8 refunds were marked for an initial hold');
     expect(audits('cluster-queue-refunds')).toHaveLength(1);
     // CARD-A6: nothing was missing, so nothing is said or marked as left behind by an earlier run.
     expect(ui.text()).not.toContain('missing audit entry');
@@ -559,6 +573,26 @@ describe('SCR-6 and SCR-8: what accepting and cancelling did', () => {
     expect(ui.text()).toContain('1 refund still owed on closed disputes was cancelled.');
   });
 
+  it('a tracking ticket cannot direct a second refund after a later dispute settles the order', async () => {
+    await demoSite(FEW);
+    onlyOrders(...FEW, LATE);
+    const { trackingKey } = await queue();
+    expect(row(LATE)!.status).toBe('queued');
+    await intake(newDispute(LATE));
+    expect(row(LATE)!.status).toBe('held');
+    const ui = await open();
+    await press(ui, /^Accept 4/, 'Accept them');
+    expect(row(LATE)!.status).toBe('cancelled');
+
+    const ticket = issues.get(trackingKey)!;
+    const body = textOf(ticket.description);
+    expect(body).not.toMatch(/Refunding them now|has not disputed|First orders|Exhibita has cancelled/);
+    expect(body).not.toContain(LATE);
+    expect(ticket.summary).toContain('at review');
+    expect(body).toContain('Do not pay from this ticket');
+    expect(body).toMatch(/current refund queue.*disputes.*processor/i);
+  });
+
   it('counts a queued refund that was taken out', async () => {
     await demoSite(FEW);
     await queue();
@@ -634,8 +668,8 @@ describe('SCR-7, SCR-9 and SCR-12: what the card and the confirmation count', ()
     expect(ui.text()).toContain('has not disputed yet');
     await press(ui, 'Queue 1 refund', 'Queue them');
     const item = [...issues.values()].find((i) => /^Proactive refunds/.test(i.summary))!;
-    expect(item.summary).toBe('Proactive refunds for INC-1: 1 customer, $89.00');
-    expect(textOf(item.description)).toContain('1 customer was affected by INC-1 and has not disputed. Refunding them now avoids 1 possible dispute and its fee.');
+    expect(item.summary).toBe('Proactive refunds for INC-1: 1 customer, $89.00 at review');
+    expect(textOf(item.description)).toContain('1 customer was affected by INC-1 at the time of review.');
   });
 });
 
@@ -679,7 +713,8 @@ describe('SCR-10 and SCR-11: a refund that may have been paid already', () => {
     const { trackingKey } = await queue(other);
     const text = textOf(issues.get(trackingKey)!.description);
     expect(text).not.toContain('another currency');
-    expect(text).toMatch(/The refund queue does not cover these\. Pay these by hand:.*ORD-10039.*\$12\.00/);
+    expect(text).not.toContain('Pay these by hand');
+    expect(text).toMatch(/These refunds were outside the queue at review\. Check each balance before any manual payment\..*ORD-10039.*\$12\.00/);
     expect(text).toMatch(/Check at the processor before paying.*ORD-10039.*up to \$44\.50/);
   });
 });

@@ -344,7 +344,7 @@ describe('queueing pays each refund once', () => {
     expect(voided()).toHaveLength(1);
     const left = (await cardOf()).notQueued;
     expect(left).toMatchObject([{ orderId: L }]);
-    expect(JSON.stringify(issues.get(trackingKey)!.description)).toContain('Pay these by hand');
+    expect(JSON.stringify(issues.get(trackingKey)!.description)).toContain('outside the queue at review. Check each balance before any manual payment.');
   });
 });
 

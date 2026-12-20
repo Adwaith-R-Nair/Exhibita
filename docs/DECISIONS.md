@@ -454,3 +454,9 @@ A temporary failure while reading the winner or deleting a duplicate carries the
 - **A denial about a separately named order stays with it.** A simple reference to a previous or other order is set aside only alongside a clear confirmation naming this order. Shared or ambiguous denials still count. Evidence collected before reader version 7 must be collected again before submission.
 
 **Consequence:** Some true confirmations are lost, such as a bare "Received, thanks", which costs a supporting item only. Some harmless sentences go to a person. A few ways to say that something is missing, such as "My package is MIA", are not recognised, but none of them is read as a confirmation. Evidence collected under the old rules has to be collected again.
+
+## D-60: Treat the refund tracking ticket as a record of the review
+
+Jira can create the tracking ticket before the queue write succeeds. Once the queue exists, a new dispute, processor credit or manual decision can still change what is owed.
+
+Label the original totals in the title. Do not put a sample payment list or a claim that cancellation succeeded in the ticket. Direct the reader to check the current queue, disputes and processor credits. Keep the references and amounts needed to investigate exceptions, with a warning to verify the balance. Existing tickets retain their original text.
